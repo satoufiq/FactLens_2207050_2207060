@@ -9,9 +9,11 @@ after a configurable window while the derived analysis fields are kept
 from __future__ import annotations
 
 import logging
+import sys
 
 from celery.exceptions import SoftTimeLimitExceeded
 from celery.schedules import crontab
+from celery.signals import worker_process_init, worker_ready
 from factlens_common.queue import make_celery
 from factlens_common.scanflow import ScanLifecycle
 from factlens_common.schema import ImageAnalysis
@@ -19,6 +21,7 @@ from factlens_common.schema import ImageAnalysis
 from ..core.config import settings
 from ..core.database import database
 from ..core.storage import image_store
+from ..providers.imageauth import get_imageauth_runtime
 from ..services.image_service import ImageCheckService
 
 logger = logging.getLogger("factlens.image.worker")
@@ -36,6 +39,47 @@ celery_app.conf.beat_schedule = {
         "schedule": crontab(minute=0),  # hourly
     }
 }
+
+
+# -- model loading: once per process that executes tasks ---------------------
+
+def load_imageauth() -> None:
+    """Load ImageAuth and run the warm-up. Never raises; failures are logged."""
+    runtime = get_imageauth_runtime()
+    if runtime.load(warm_up=True):
+        logger.info(
+            "ImageAuth %s ready in this worker (load %.1fs, warm-up %.0f ms)",
+            runtime.version(),
+            (runtime.report.load_ms or 0) / 1000.0,
+            runtime.report.warmup_ms or 0,
+        )
+
+
+@worker_process_init.connect
+def _load_in_pool_child(**_kwargs) -> None:
+    """Prefork pool (Linux, Docker): each child process loads its own copy."""
+    load_imageauth()
+
+
+def _runs_tasks_in_main_process(sender) -> bool:
+    """
+    True for pools that execute tasks in the main process (solo, threads).
+
+    `worker_process_init` only fires for prefork children, and Windows needs
+    `--pool=solo`, so without this the solo worker would never load the model.
+    """
+    pool_cls = getattr(getattr(sender, "controller", None), "pool_cls", None)
+    name = getattr(pool_cls, "__module__", "") + "." + getattr(pool_cls, "__name__", str(pool_cls or ""))
+    if any(word in name.lower() for word in ("solo", "thread")):
+        return True
+    argv = " ".join(sys.argv).lower()
+    return any(flag in argv for flag in ("--pool=solo", "-p solo", "--pool solo", "--pool=threads", "-p threads"))
+
+
+@worker_ready.connect
+def _load_in_main_process(sender=None, **_kwargs) -> None:
+    if _runs_tasks_in_main_process(sender):
+        load_imageauth()
 
 
 @celery_app.task(name="image.analyze", bind=True, max_retries=2)

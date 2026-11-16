@@ -161,6 +161,7 @@ def _build_response(db: Session, scan: Scan) -> ImageScanResponse:
         )
 
     runs = db.query(ModelRun).filter(ModelRun.scan_id == scan.id).all()
+    imageauth = detail.get("imageauth") or {}
     status_enum = ScanStatus(scan.status)
     duration = None
     if scan.started_at and scan.completed_at:
@@ -173,6 +174,10 @@ def _build_response(db: Session, scan: Scan) -> ImageScanResponse:
         is_terminal=status_enum.is_terminal,
         is_degraded=status_enum == ScanStatus.PARTIAL,
         assessment=result.result if result else None,
+        band=imageauth.get("band"),
+        p_ai=imageauth.get("p_ai"),
+        warnings=imageauth.get("warnings") or [],
+        model_version=imageauth.get("model_version"),
         score=detail.get("score"),
         confidence=result.confidence if result else None,
         confidence_display=(

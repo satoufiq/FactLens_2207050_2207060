@@ -61,6 +61,17 @@ x-scamnet-env: &scamnet-env
 x-image-env: &image-env
   IMAGE_TIME_LIMIT_S: ${IMAGE_TIME_LIMIT_S:-90}
   IMAGE_RETENTION_HOURS: ${IMAGE_RETENTION_HOURS:-24}
+  IMAGEAUTH_MODEL_DIR: /models/imageauth
+  IMAGEAUTH_BACKBONE_DIR: /models/imageauth/backbone
+  IMAGEAUTH_DEVICE: cpu
+  IMAGEAUTH_CROPS: ${IMAGEAUTH_CROPS:-1}
+  IMAGEAUTH_LIKELY_REAL_BELOW: ${IMAGEAUTH_LIKELY_REAL_BELOW:-0.55}
+  IMAGEAUTH_LIKELY_AI_FROM: ${IMAGEAUTH_LIKELY_AI_FROM:-0.75}
+  IMAGEAUTH_TIMEOUT_SECONDS: ${IMAGEAUTH_TIMEOUT_SECONDS:-30}
+  IMAGEAUTH_NUM_THREADS: ${IMAGEAUTH_NUM_THREADS:-}
+  # The backbone is a local folder; never contact the Hugging Face Hub.
+  HF_HUB_OFFLINE: "1"
+  TRANSFORMERS_OFFLINE: "1"
 
 x-analysis-depends: &analysis-depends
   factlens-postgres:
@@ -325,7 +336,7 @@ services:
       interval: 30s
       timeout: 15s
       retries: 3
-      start_period: 60s
+      start_period: 120s
     networks: [factlens-network]
 
   # ---------------------------------------------------------------------------

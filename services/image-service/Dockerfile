@@ -22,7 +22,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /app
 
-RUN pip install --no-cache-dir --upgrade pip setuptools wheel
+# CPU-only torch first: the CPU wheel index keeps the image from pulling the
+# multi-gigabyte CUDA build.
+RUN pip install --no-cache-dir --upgrade pip setuptools wheel && \
+    pip install --no-cache-dir torch torchvision \
+        --index-url https://download.pytorch.org/whl/cpu
 
 COPY services/shared /app/services/shared
 COPY services/image-service/requirements.txt /app/requirements.txt

@@ -16,10 +16,8 @@ evaluation/
 # =============================================================================
 # Model training
 # =============================================================================
-# The training/ directory is version-controlled with the application but
-# excluded from the deployment image. It is part of the project deliverable and
-# no part of the running system: the server loads exported ONNX artifacts only,
-# which is what keeps the deployment target a modest VPS.
+# The training notebooks are part of the project deliverable and no part of the
+# running system.
 training/
 *.ipynb
 data/raw/
