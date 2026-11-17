@@ -48,6 +48,8 @@ class ModelRunResponse(BaseModel):
 
 
 class ImageScanResponse(BaseModel):
+    model_config = ConfigDict(protected_namespaces=())
+
     scan_id: str
     user_id: Optional[str] = None
     type: str = "IMAGE"
@@ -56,6 +58,15 @@ class ImageScanResponse(BaseModel):
     is_degraded: bool
 
     assessment: Optional[str] = None
+    # -- ImageAuth; all None when it gave no answer (status PARTIAL)
+    #: "Likely AI" | "Uncertain" | "Likely real" -- shown as "No signs of AI
+    #: generation found", never as "real".
+    band: Optional[str] = None
+    #: 0..1, shown as "AI likelihood".
+    p_ai: Optional[float] = None
+    #: small_image | heavily_compressed
+    warnings: List[str] = Field(default_factory=list)
+    model_version: Optional[str] = None
     score: Optional[float] = None
     confidence: Optional[float] = None
     confidence_display: Optional[str] = None

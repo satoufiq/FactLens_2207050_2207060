@@ -25,10 +25,8 @@ from __future__ import annotations
 
 import logging
 import math
-import re
-import time
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger("factlens.image.forensics")
 
@@ -331,7 +329,7 @@ class MetadataExtractor:
                 Signal(
                     code="c2pa_present",
                     category="provenance",
-                    direction=-0.2,
+                    direction=0.0,
                     strength=0.5,
                     finding=(
                         "This image carries a Content Credentials (C2PA) provenance "
@@ -374,7 +372,7 @@ class MetadataExtractor:
                 Signal(
                     code="no_exif",
                     category="metadata",
-                    direction=0.2,
+                    direction=0.0,
                     strength=0.25,
                     finding=(
                         "The file carries no EXIF metadata at all. AI generators "
@@ -701,7 +699,7 @@ class TechnicalAnalyzer:
                 Signal(
                     code="heavy_recompression",
                     category="compression",
-                    direction=0.2,
+                    direction=0.0,
                     strength=0.3,
                     finding=(
                         "Strong JPEG block boundaries are visible, so the image has "
@@ -813,7 +811,7 @@ class TechnicalAnalyzer:
                 Signal(
                     code="no_technical_anomaly",
                     category="technical",
-                    direction=-0.3,
+                    direction=0.0,
                     strength=0.35,
                     finding=(
                         "The noise, compression and frequency profiles are all within "
@@ -830,10 +828,3 @@ class TechnicalAnalyzer:
                 )
             )
 
-
-def run_forensics(image, raw_bytes: bytes) -> Tuple[MetadataResult, TechnicalResult, float]:
-    """Run both analyses and report how long they took."""
-    started = time.perf_counter()
-    metadata = MetadataExtractor().extract(image, raw_bytes)
-    technical = TechnicalAnalyzer().analyze(image)
-    return metadata, technical, (time.perf_counter() - started) * 1000.0

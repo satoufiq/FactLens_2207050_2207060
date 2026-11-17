@@ -1,0 +1,209 @@
+device=cuda gpus=2 torch=2.11.0+cu130 transformers=5.20.2
+  gpu0: Tesla T4
+  gpu1: Tesla T4
+Hugging Face upload OFF (HfHubHTTPError): the HF_TOKEN needs Write permission. Outputs are still saved in /kaggle/working.
+
+[1/7] sampling Community Forensics (diverse generators, capped per model)
+  OwensLab/CommunityForensics-Small: 186 shards | data folder /kaggle/temp/imageauth_data | free RAM 31.1 GB
+  shard 1/186 |    30s |   1.1 GB | RAM free 29.5 GB | train: fake 504/20000 real 0/12000 | val: fake 426/1200 real 0/1200
+  shard 6/186 |   250s |   8.2 GB | RAM free 28.4 GB | train: fake 1789/20000 real 3670/12000 | val: fake 623/1200 real 249/1200
+  shard 11/186 |   382s |  13.4 GB | RAM free 27.5 GB | train: fake 2896/20000 real 4800/12000 | val: fake 1004/1200 real 480/1200
+  shard 16/186 |   397s |  13.4 GB | RAM free 27.8 GB | train: fake 2900/20000 real 4800/12000 | val: fake 1004/1200 real 480/1200
+  shard 21/186 |   484s |  17.0 GB | RAM free 27.0 GB | train: fake 4527/20000 real 4800/12000 | val: fake 1200/1200 real 480/1200
+  shard 26/186 |   525s |  18.3 GB | RAM free 26.8 GB | train: fake 5083/20000 real 4800/12000 | val: fake 1200/1200 real 480/1200
+  shard 31/186 |   586s |  20.7 GB | RAM free 27.5 GB | train: fake 6114/20000 real 4800/12000 | val: fake 1200/1200 real 480/1200
+  shard 36/186 |   673s |  24.3 GB | RAM free 27.0 GB | train: fake 7802/20000 real 4800/12000 | val: fake 1200/1200 real 480/1200
+  shard 41/186 |   736s |  26.8 GB | RAM free 26.9 GB | train: fake 8911/20000 real 4800/12000 | val: fake 1200/1200 real 480/1200
+  shard 46/186 |   814s |  29.9 GB | RAM free 27.2 GB | train: fake 10055/20000 real 4800/12000 | val: fake 1200/1200 real 480/1200
+  shard 51/186 |  1081s |  38.3 GB | RAM free 27.2 GB | train: fake 11159/20000 real 10462/12000 | val: fake 1200/1200 real 802/1200
+  shard 56/186 |  1186s |  42.3 GB | RAM free 28.0 GB | train: fake 12743/20000 real 11498/12000 | val: fake 1200/1200 real 959/1200
+  shard 61/186 |  1261s |  45.2 GB | RAM free 26.8 GB | train: fake 13275/20000 real 12000/12000 | val: fake 1200/1200 real 1200/1200
+  shard 66/186 |  1380s |  50.4 GB | RAM free 27.8 GB | train: fake 15010/20000 real 12000/12000 | val: fake 1200/1200 real 1200/1200
+  shard 71/186 |  1440s |  52.9 GB | RAM free 27.9 GB | train: fake 16052/20000 real 12000/12000 | val: fake 1200/1200 real 1200/1200
+  shard 76/186 |  1509s |  55.3 GB | RAM free 27.8 GB | train: fake 17076/20000 real 12000/12000 | val: fake 1200/1200 real 1200/1200
+  shard 81/186 |  1569s |  57.8 GB | RAM free 27.9 GB | train: fake 18188/20000 real 12000/12000 | val: fake 1200/1200 real 1200/1200
+  shard 86/186 |  1620s |  59.1 GB | RAM free 26.6 GB | train: fake 18732/20000 real 12000/12000 | val: fake 1200/1200 real 1200/1200
+  shard 91/186 |  1664s |  60.5 GB | RAM free 27.3 GB | train: fake 19253/20000 real 12000/12000 | val: fake 1200/1200 real 1200/1200
+  shard 96/186 |  1700s |  61.7 GB | RAM free 27.5 GB | train: fake 19805/20000 real 12000/12000 | val: fake 1200/1200 real 1200/1200
+  shard 98/186 |  1717s |  62.0 GB | RAM free 27.0 GB | train: fake 20000/20000 real 12000/12000 | val: fake 1200/1200 real 1200/1200
+  real images by source: N/A=13200
+
+[2/7] sampling the Community Forensics evaluation set (21 unseen generators)
+  OwensLab/CommunityForensics-Eval: 413 shards | data folder /kaggle/temp/imageauth_data | free RAM 27.1 GB
+  shard 1/413 |    16s |   0.1 GB | RAM free 27.4 GB | test: fake 126/2000 real 0/2000
+  shard 6/413 |   178s |   3.1 GB | RAM free 27.4 GB | test: fake 445/2000 real 309/2000
+  shard 11/413 |   334s |   5.8 GB | RAM free 27.5 GB | test: fake 578/2000 real 804/2000
+  shard 16/413 |   634s |  11.8 GB | RAM free 27.6 GB | test: fake 830/2000 real 1179/2000
+  shard 21/413 |   667s |  12.0 GB | RAM free 27.7 GB | test: fake 954/2000 real 1293/2000
+  shard 26/413 |   823s |  14.9 GB | RAM free 27.5 GB | test: fake 1108/2000 real 1417/2000
+  shard 31/413 |   977s |  17.8 GB | RAM free 27.7 GB | test: fake 1259/2000 real 1666/2000
+  shard 36/413 |  1022s |  18.1 GB | RAM free 27.7 GB | test: fake 1510/2000 real 1666/2000
+  shard 41/413 |  1140s |  20.1 GB | RAM free 27.7 GB | test: fake 1549/2000 real 1724/2000
+  shard 46/413 |  1185s |  20.2 GB | RAM free 27.7 GB | test: fake 1839/2000 real 1724/2000
+  shard 51/413 |  1239s |  20.4 GB | RAM free 27.7 GB | test: fake 1964/2000 real 1724/2000
+  shard 56/413 |  1287s |  20.8 GB | RAM free 27.7 GB | test: fake 2000/2000 real 1724/2000
+  shard 61/413 |  1322s |  20.8 GB | RAM free 27.7 GB | test: fake 2000/2000 real 1724/2000
+  shard 66/413 |  1363s |  20.8 GB | RAM free 27.7 GB | test: fake 2000/2000 real 1724/2000
+  shard 71/413 |  1396s |  20.8 GB | RAM free 27.7 GB | test: fake 2000/2000 real 1724/2000
+  shard 76/413 |  1451s |  21.0 GB | RAM free 27.7 GB | test: fake 2000/2000 real 1842/2000
+  shard 81/413 |  1508s |  21.1 GB | RAM free 27.7 GB | test: fake 2000/2000 real 1968/2000
+  shard 86/413 |  1542s |  21.1 GB | RAM free 27.7 GB | test: fake 2000/2000 real 1968/2000
+  shard 91/413 |  1583s |  21.1 GB | RAM free 27.7 GB | test: fake 2000/2000 real 1968/2000
+  shard 96/413 |  1593s |  21.1 GB | RAM free 27.7 GB | test: fake 2000/2000 real 1968/2000
+  shard 97/413 |  1603s |  21.2 GB | RAM free 27.7 GB | test: fake 2000/2000 real 2000/2000
+  real images by source: LAION=800, RAISE=800, ffhq=276, imagenet=124
+  train fake=20,000 real=12,000 generators=2,503
+  val   fake=1,200 real=1,200 generators=33
+  test  fake=2,000 real=2,000 generators=18
+  original JPEG share: real 17.4%, fake 0.0% (format bias neutralised by training-time JPEG)
+
+========================================================================
+[3/7] training ImageAuth (DINOv3 ViT-L/16 + LoRA r=8)
+========================================================================
+  trainable parameters 4.33M of 307.5M
+  using DataParallel on 2 GPUs
+  2,000 batches/epoch of 10 fake + 6 real, 3,000 updates, eval at [1000, 2000]
+    ep 1 b   200/2000 | loss 0.0335 | 8.5 img/s
+    ep 1 b   400/2000 | loss 0.0206 | 8.5 img/s
+    ep 1 b   600/2000 | loss 0.0153 | 8.5 img/s
+    ep 1 b   800/2000 | loss 0.0126 | 8.5 img/s
+    ep 1 b  1000/2000 | loss 0.0110 | 8.5 img/s
+  ep 1 b  1000/2000 |   2018s | loss 0.0110 | clean: AUC 1.0000 bal-acc 0.9975 | social: AUC 0.9997 bal-acc 0.9954 | score 0.9999
+    new best (checkpoint saved)
+    ep 1 b  1200/2000 | loss 0.0045 | 8.0 img/s
+    ep 1 b  1400/2000 | loss 0.0043 | 8.1 img/s
+    ep 1 b  1600/2000 | loss 0.0039 | 8.1 img/s
+    ep 1 b  1800/2000 | loss 0.0039 | 8.2 img/s
+    ep 1 b  2000/2000 | loss 0.0038 | 8.2 img/s
+  ep 1 b  2000/2000 |   4036s | loss 0.0038 | clean: AUC 1.0000 bal-acc 0.9992 | social: AUC 0.9999 bal-acc 0.9967 | score 0.9999
+    new best (checkpoint saved)
+    ep 2 b   200/2000 | loss 0.0023 | 8.5 img/s
+    ep 2 b   400/2000 | loss 0.0020 | 8.5 img/s
+    ep 2 b   600/2000 | loss 0.0020 | 8.5 img/s
+    ep 2 b   800/2000 | loss 0.0022 | 8.5 img/s
+    ep 2 b  1000/2000 | loss 0.0021 | 8.5 img/s
+  ep 2 b  1000/2000 |   2013s | loss 0.0021 | clean: AUC 1.0000 bal-acc 0.9992 | social: AUC 0.9999 bal-acc 0.9963 | score 0.9999
+    new best (checkpoint saved)
+    ep 2 b  1200/2000 | loss 0.0018 | 8.0 img/s
+    ep 2 b  1400/2000 | loss 0.0016 | 8.1 img/s
+    ep 2 b  1600/2000 | loss 0.0013 | 8.2 img/s
+    ep 2 b  1800/2000 | loss 0.0013 | 8.2 img/s
+    ep 2 b  2000/2000 | loss 0.0013 | 8.2 img/s
+  ep 2 b  2000/2000 |   4024s | loss 0.0013 | clean: AUC 1.0000 bal-acc 0.9996 | social: AUC 0.9999 bal-acc 0.9971 | score 0.9999
+    ep 3 b   200/2000 | loss 0.0012 | 8.5 img/s
+    ep 3 b   400/2000 | loss 0.0012 | 8.5 img/s
+    ep 3 b   600/2000 | loss 0.0010 | 8.5 img/s
+    ep 3 b   800/2000 | loss 0.0010 | 8.5 img/s
+    ep 3 b  1000/2000 | loss 0.0010 | 8.5 img/s
+  ep 3 b  1000/2000 |   2015s | loss 0.0010 | clean: AUC 1.0000 bal-acc 0.9996 | social: AUC 0.9998 bal-acc 0.9971 | score 0.9999
+    ep 3 b  1200/2000 | loss 0.0004 | 8.0 img/s
+    ep 3 b  1400/2000 | loss 0.0007 | 8.1 img/s
+    ep 3 b  1600/2000 | loss 0.0007 | 8.1 img/s
+    ep 3 b  1800/2000 | loss 0.0007 | 8.2 img/s
+    ep 3 b  2000/2000 | loss 0.0007 | 8.2 img/s
+  ep 3 b  2000/2000 |   4034s | loss 0.0007 | clean: AUC 1.0000 bal-acc 0.9996 | social: AUC 0.9999 bal-acc 0.9967 | score 0.9999
+  best score 0.9999 at epoch 2 batch 1000 | non-finite steps skipped: 0
+  weights saved: /kaggle/working/imageauth_dinov3l_lora.pt
+
+========================================================================
+[4/7] calibration on validation
+========================================================================
+  temperature 0.488  threshold 0.220
+
+========================================================================
+[5/7] test on Community Forensics-Eval (generators never seen)
+========================================================================
+
+===== TEST clean | n=4,000 | threshold=0.220 =====
+AUC 0.9480   AP 0.9571   accuracy 0.8275   balanced 0.8275   ECE 0.0888
+real accuracy 0.7060   fake accuracy 0.9490
+confusion matrix (rows = true Real/Fake, cols = pred Real/Fake)
+[[1412  588]
+ [ 102 1898]]
+
+===== TEST social | n=4,000 | threshold=0.220 =====
+AUC 0.9249   AP 0.9355   accuracy 0.8245   balanced 0.8245   ECE 0.1013
+real accuracy 0.7385   fake accuracy 0.9105
+confusion matrix (rows = true Real/Fake, cols = pred Real/Fake)
+[[1477  523]
+ [ 179 1821]]
+
+===== TEST heavy | n=4,000 | threshold=0.220 =====
+AUC 0.8710   AP 0.8798   accuracy 0.7863   balanced 0.7863   ECE 0.1341
+real accuracy 0.7345   fake accuracy 0.8380
+confusion matrix (rows = true Real/Fake, cols = pred Real/Fake)
+[[1469  531]
+ [ 324 1676]]
+
+accuracy by architecture (clean view):
+     group    n label  accuracy
+Commercial 1952 mixed  0.758197
+   PixDiff  550 mixed  0.838182
+       GAN  375 mixed  0.885333
+   LatDiff 1123 mixed  0.923419
+
+fake detection rate per unseen generator (clean view):
+                              n  detected
+model                                    
+Hourglass                 150.0  0.460000
+IdeogramV2                 70.0  0.914286
+Firefly_Image2            126.0  0.968254
+MidjourneyV6_1            150.0  0.973333
+Firefly_Image3            150.0  0.980000
+Dalle2                    126.0  0.984127
+FLUX-dev                   89.0  0.988764
+LCM_lora_sdxl             148.0  0.993243
+GALIP                       7.0  1.000000
+FLUX-schnell              127.0  1.000000
+DFGAN                     125.0  1.000000
+Dalle3                    150.0  1.000000
+LCM_lora_sdv15            126.0  1.000000
+IdeogramV1                 58.0  1.000000
+LCM_lora_ssd1b             16.0  1.000000
+MidjourneyV5_2            106.0  1.000000
+kandinsky_2_2             150.0  1.000000
+kvikontent_midjourney_v6  126.0  1.000000
+
+========================================================================
+[5b/7] recalibration on unseen generators (2-fold cross-fit)
+========================================================================
+  folds: [1955, 2045] images, generators [9, 9] (each fold judged by the other)
+  clean   before: acc 0.8275 real 0.7060 fake 0.9490 ECE 0.0888
+          after : acc 0.8762 real 0.8485 fake 0.9040 ECE 0.0239
+  social  before: acc 0.8245 real 0.7385 fake 0.9105 ECE 0.1013
+          after : acc 0.8578 real 0.8630 fake 0.8525 ECE 0.0217
+  heavy   before: acc 0.7863 real 0.7345 fake 0.8380 ECE 0.1341
+          after : acc 0.7825 real 0.8695 fake 0.6955 ECE 0.0278
+
+  three bands on held-out images (clean view):
+    Likely AI     44.1%   real   121   fake  1644
+    Uncertain     18.5%   real   513   fake   228
+    Likely real   37.4%   real  1366   fake   128
+  accuracy when it commits: 0.9236 on 81.5% of images | real photos called Likely AI: 6.0%
+
+  real-photo accuracy by source (clean view, after):
+    LAION      n= 800  correct 0.6675
+    RAISE      n= 800  correct 0.9575
+    ffhq       n= 276  correct 1.0000
+    imagenet   n= 124  correct 0.9758
+
+  deployed calibration: temperature 1.333 threshold 0.630 | Likely real below 0.384 | Likely AI from 0.794
+
+========================================================================
+[6/7] saving
+========================================================================
+  imageauth_config.json                    0.00 MB
+  imageauth_data_manifest.csv              2.56 MB
+  imageauth_dinov3l_lora.pt               17.40 MB
+  imageauth_log.txt                        0.01 MB
+  imageauth_test_predictions.npz           0.04 MB
+
+========================================================================
+[7/7] inference helper
+========================================================================
+  true=fake -> {'label': 'ai-generated', 'p_fake': 0.9376, 'threshold': 0.63, 'crops': 2, 'band': 'Likely AI'}
+  true=fake -> {'label': 'ai-generated', 'p_fake': 0.9257, 'threshold': 0.63, 'crops': 2, 'band': 'Likely AI'}
+  true=real -> {'label': 'real', 'p_fake': 0.0558, 'threshold': 0.63, 'crops': 2, 'band': 'Likely real'}
+  true=real -> {'label': 'real', 'p_fake': 0.2293, 'threshold': 0.63, 'crops': 2, 'band': 'Likely real'}
+
+done

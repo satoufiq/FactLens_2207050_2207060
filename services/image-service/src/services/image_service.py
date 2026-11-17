@@ -16,6 +16,11 @@ Proposal, Module 3 "Processing Pipeline":
 Steps 1 and 2 happen in the request handler, because the bytes must be
 validated and stored before the scan can be queued. Steps 3-7 run here, in the
 worker.
+
+ImageAuth gets the original uploaded bytes: resizing or re-encoding would
+destroy the traces it relies on. Its band decides the result; the metadata and
+technical signals are shown as separate evidence. When it gives no answer, the
+file checks stand alone and the scan is PARTIAL.
 """
 
 from __future__ import annotations
@@ -27,26 +32,77 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Dict, List, Optional, Tuple
 
 from factlens_common.lifecycle import ImageAssessment
-from factlens_common.modelruns import record_model_run
-from factlens_common.providers.image_model import ImageAuthProvider
+from factlens_common.modelruns import record_raw_run
 from factlens_common.scanflow import DegradationLog, ScanOutcome
 from factlens_common.schema import ImageAnalysis
 from sqlalchemy.orm import Session
 
+from ..providers.imageauth import (
+    MODEL_NAME,
+    REASON_BUSY,
+    REASON_ERROR,
+    REASON_REJECTED,
+    REASON_TIMEOUT,
+    REASON_UNAVAILABLE,
+    ModelCall,
+    get_imageauth_runtime,
+    public_view,
+)
 from .forensics import MetadataExtractor, TechnicalAnalyzer
 from .image_aggregator import ImageExplanationBuilder, ImageResultAggregator
 
 logger = logging.getLogger("factlens.image.pipeline")
 
+#: What the user is told when ImageAuth gave no answer, by reason.
+NO_VERDICT_MESSAGES = {
+    REASON_UNAVAILABLE: (
+        "The ImageAuth AI-image detector is not running on the server right now.",
+        "ImageAuth এআই-ছবি শনাক্তকারী মডেলটি এই মুহূর্তে সার্ভারে চালু নেই।",
+    ),
+    REASON_BUSY: (
+        "The ImageAuth detector was still busy with an earlier image. Please run the "
+        "scan again in a moment.",
+        "ImageAuth মডেলটি আগের একটি ছবি নিয়ে ব্যস্ত ছিল। কিছুক্ষণ পর আবার স্ক্যান করুন।",
+    ),
+    REASON_TIMEOUT: (
+        "The ImageAuth detector did not answer in time. Please run the scan again.",
+        "ImageAuth মডেলটি নির্ধারিত সময়ের মধ্যে উত্তর দেয়নি। আবার স্ক্যান করুন।",
+    ),
+    REASON_ERROR: (
+        "The ImageAuth detector failed on this image.",
+        "এই ছবিতে ImageAuth মডেলটি ব্যর্থ হয়েছে।",
+    ),
+}
+
+
+def no_verdict_message(call: ModelCall) -> Tuple[str, str]:
+    """User-facing (English, Bangla) reason that there is no ImageAuth answer."""
+    if call.reason == REASON_REJECTED:
+        detail = (call.error or "").lower()
+        if "too small" in detail:
+            return (
+                "Image too small to analyse: the AI check needs at least 64 pixels on "
+                "each side.",
+                "ছবিটি বিশ্লেষণের জন্য খুব ছোট: এআই যাচাইয়ের জন্য প্রতি পাশে অন্তত ৬৪ পিক্সেল প্রয়োজন।",
+            )
+        if "too large" in detail:
+            return (
+                "Image too large to analyse: the AI check accepts up to 60 megapixels.",
+                "ছবিটি বিশ্লেষণের জন্য খুব বড়: এআই যাচাই সর্বোচ্চ ৬০ মেগাপিক্সেল পর্যন্ত গ্রহণ করে।",
+            )
+        return (
+            "The AI check could not read this image.",
+            "এআই যাচাই এই ছবিটি পড়তে পারেনি।",
+        )
+    return NO_VERDICT_MESSAGES.get(call.reason or "", NO_VERDICT_MESSAGES[REASON_UNAVAILABLE])
+
 
 class ImageCheckService:
     """Runs the Image Check pipeline for one scan."""
 
-    def __init__(
-        self, db: Session, model_provider: Optional[ImageAuthProvider] = None
-    ) -> None:
+    def __init__(self, db: Session, model_runtime=None) -> None:
         self.db = db
-        self.model = model_provider or ImageAuthProvider()
+        self.model = model_runtime or get_imageauth_runtime()
         self.metadata_extractor = MetadataExtractor()
         self.technical_analyzer = TechnicalAnalyzer()
         self.aggregator = ImageResultAggregator()
@@ -84,22 +140,35 @@ class ImageCheckService:
             return self._unable_outcome(), degradation
 
         # Steps 3, 4 and 5 in parallel; step 6 joins them.
-        with ThreadPoolExecutor(max_workers=3, thread_name_prefix="image") as pool:
+        # ImageAuth runs on its own thread, bounded by its timeout.
+        with ThreadPoolExecutor(max_workers=2, thread_name_prefix="image") as pool:
             metadata_future = pool.submit(
                 self.metadata_extractor.extract, image, raw_bytes
             )
-            model_future = pool.submit(self.model.predict, {"image": image})
             technical_future = pool.submit(self.technical_analyzer.analyze, image)
-
+            call: ModelCall = self.model.predict(raw_bytes)
             metadata = metadata_future.result()
-            model_prediction = model_future.result()
             technical = technical_future.result()
 
-        record_model_run(self.db, scan_id, model_prediction)
+        record_raw_run(
+            self.db,
+            scan_id,
+            model_name=MODEL_NAME,
+            model_version=call.version,
+            status=call.status,
+            raw_output=call.prediction,
+            latency_ms=round(call.latency_ms, 2),
+            error_message=call.error,
+        )
 
-        if not model_prediction.available:
-            degradation.add_model_unavailable(
-                "ImageAuth", model_prediction.reason or "Model unavailable."
+        message: Optional[Tuple[str, str]] = None
+        if not call.ok:
+            message = no_verdict_message(call)
+            degradation.add(
+                component="ImageAuth",
+                reason=f"ImageAuth gave no verdict ({call.reason}): {call.error}",
+                user_message=message[0],
+                user_message_bn=message[1],
             )
         if not metadata.available:
             degradation.add(
@@ -127,7 +196,7 @@ class ImageCheckService:
             )
 
         # Step 6 -- result aggregation.
-        verdict = self.aggregator.aggregate(metadata, technical, model_prediction)
+        verdict = self.aggregator.aggregate(metadata, technical, call)
 
         # Step 7 -- explanation generation.
         explanation = self.explainer.build(
@@ -135,6 +204,7 @@ class ImageCheckService:
             metadata=metadata,
             technical=technical,
             degraded_messages=degradation.user_messages(),
+            no_model_message=message,
         )
 
         self._persist_analysis(
@@ -154,19 +224,25 @@ class ImageCheckService:
             result=verdict.assessment,
             confidence=verdict.confidence,
             summary=explanation["summary"],
-            summary_bn=explanation["headline_bn"],
+            summary_bn=explanation["summary_bn"],
             explanation=explanation,
             limitations=self._limitations(verdict, degradation),
             detail={
                 **verdict.as_dict(),
+                # Public fields only; the full prediction is in model_runs.
+                "imageauth": public_view(call.prediction),
+                "imageauth_status": call.status,
                 "metadata": metadata.as_dict(),
                 "technical": technical.as_dict(),
                 "elapsed_ms": round(elapsed_ms, 2),
-                "pipeline": "decode -> [metadata | ImageAuth | technical] -> aggregate -> explain",
+                "pipeline": "ImageAuth (decides) | metadata and technical checks (separate evidence)",
             },
             signal_summary={
-                "model_available": model_prediction.available,
-                "model_version": model_prediction.model_version,
+                "model_available": call.ok,
+                "model_name": MODEL_NAME,
+                "model_version": call.version,
+                "model_status": call.status,
+                "decided_by": MODEL_NAME if call.ok else "file_checks",
                 "metadata_available": metadata.available,
                 "technical_available": technical.available,
                 "degraded_components": degradation.components,
@@ -213,8 +289,8 @@ class ImageCheckService:
         ]
         if not verdict.model_available:
             limitations.append(
-                "The ImageAuth detector was unavailable, so this assessment rests on "
-                "metadata and technical signals alone."
+                "ImageAuth gave no answer, so this assessment rests on metadata and "
+                "technical signals alone."
             )
         limitations.extend(
             e["user_message"] for e in degradation.entries if e["component"] != "ImageAuth"

@@ -1,34 +1,34 @@
 """
 Result aggregation and explanation for Image Check.
 
-Proposal, Module 3 steps 6 and 7:
+With ImageAuth
+--------------
+The model's band *is* the result. Metadata and technical signals are shown
+beside it as separate evidence and never move it: camera EXIF can be faked and
+is stripped by most platforms, so it must not lower a "Likely AI" result, and
+its absence is not evidence of AI generation.
 
-    Result aggregation -- metadata signals, technical signals, and model output
-    are combined. If any component is unavailable, the result is marked PARTIAL.
-    Explanation generation -- a user-facing explanation of what was detected and
-    at what confidence.
+    Likely AI   -> LIKELY_AI_GENERATED  "Likely AI-generated"
+    Uncertain   -> UNCERTAIN            "Can't tell with confidence"
+    Likely real -> NO_AI_SIGNS          "No signs of AI generation found"
 
-Weighting
----------
-The proposal does not fix the weights, so they are declared here and written
-into the result so a past assessment stays reproducible:
+Nothing is ever called "real" or "authentic": the model cannot prove that.
 
-    model 50% | technical 30% | metadata 20%    (ImageAuth registered)
-    technical 60% | metadata 40%                (ImageAuth unavailable -> PARTIAL)
-
-One exception overrides the arithmetic: a Software tag naming a generator is a
-checkable fact, not an inference, so it alone is enough for Likely AI-Generated.
+Without ImageAuth (unavailable, timed out, failed, or image rejected)
+---------------------------------------------------------------------
+The file checks alone are weighed (technical 60% | metadata 40%) and the scan
+is PARTIAL. They may flag possible editing, and a generator's own Software tag
+is a checkable fact that names AI generation. When they flag nothing, the
+result is UNABLE_TO_ANALYZE -- without the detector, finding nothing says
+nothing about whether an image is AI-generated.
 
 Confidence
 ----------
-When the model is present, user-facing confidence is derived from its
-*out-of-distribution* figure, not its in-distribution one. A detector scoring
-0.97 on generators it trained on and 0.62 on one it has never seen is a 0.62
-detector in front of a real user.
+ImageAuth's probability was calibrated on generators held out of training
+(imageauth_config.json, `calibration_source`), so the distance of `p_ai` from
+0.5 is shown as it is. File checks alone are capped at 0.6.
 
-Every result carries the standing caveat the proposal requires: AI-image
-detection is an unsolved problem, a negative result is not proof of
-authenticity, and the assessment is not evidence of fraud on its own.
+Every result carries the standing caveat the proposal requires.
 """
 
 from __future__ import annotations
@@ -40,22 +40,51 @@ from typing import Any, Dict, List, Optional
 
 from factlens_common.lifecycle import ImageAssessment
 
+from ..providers.imageauth import ModelCall
+
 logger = logging.getLogger("factlens.image.aggregate")
 
-WEIGHTS_WITH_MODEL = {"model": 0.50, "technical": 0.30, "metadata": 0.20}
+BAND_TO_ASSESSMENT = {
+    "Likely AI": ImageAssessment.LIKELY_AI_GENERATED.value,
+    "Uncertain": ImageAssessment.UNCERTAIN.value,
+    "Likely real": ImageAssessment.NO_AI_SIGNS.value,
+}
+
+#: Provider warning code -> (English, Bangla) reliability note.
+RELIABILITY_NOTES = {
+    "small_image": (
+        "Small image: the result is less reliable",
+        "ছোট ছবি: ফলাফল কম নির্ভরযোগ্য",
+    ),
+    "heavily_compressed": (
+        "Heavily compressed (for example forwarded on social media): the result is "
+        "less reliable",
+        "ছবিটি অনেক বেশি কম্প্রেস করা (যেমন সোশ্যাল মিডিয়ায় ফরোয়ার্ড করা): ফলাফল কম নির্ভরযোগ্য",
+    ),
+}
+
+ABOUT_CHECK = (
+    "Trained on 32,000 images from 2,503 image generators. On 18 generators it never "
+    "saw during training, it correctly identified 87.6% of images (84.9% of real "
+    "photos, 90.4% of AI images). Accuracy is lower for heavily compressed images."
+)
+ABOUT_CHECK_BN = (
+    "২,৫০৩টি ইমেজ জেনারেটরের ৩২,০০০ ছবি দিয়ে প্রশিক্ষিত। প্রশিক্ষণে কখনো না দেখা ১৮টি "
+    "জেনারেটরের ক্ষেত্রে এটি ৮৭.৬% ছবি সঠিকভাবে শনাক্ত করেছে (আসল ছবির ৮৪.৯%, এআই ছবির "
+    "৯০.৪%)। অনেক বেশি কম্প্রেস করা ছবিতে নির্ভুলতা কম।"
+)
+
 WEIGHTS_NO_MODEL = {"technical": 0.60, "metadata": 0.40}
 
-#: Score bands on 0-100, where higher means more likely synthetic/manipulated
-#: and 50 means "no information either way". Both bands sit ABOVE neutral: an
-#: image with no evidence against it must not land in a suspicious category.
+#: Score bands on 0-100 for the file checks, where 50 means "no information
+#: either way". An image with no evidence against it must not land in a
+#: suspicious category, so the band sits above neutral.
 BAND_AI_GENERATED = 70.0
 BAND_POSSIBLE_MANIPULATION = 58.0
 
 #: Without ImageAuth, heuristics may flag an image for a closer look but may
-#: never call it AI-generated on their own. Screenshots, re-saved social-media
-#: images and graphics all trip the no-EXIF and atypical-spectrum checks, and
-#: labelling those "AI-generated" would be a false accusation. Only a checkable
-#: fact -- a generator's own Software tag -- can reach that band without a model.
+#: never call it AI-generated on their own. Only a checkable fact -- a
+#: generator's own Software tag -- can reach that band without a model.
 NO_MODEL_SCORE_CEILING = BAND_AI_GENERATED - 0.1
 
 STANDING_CAVEAT = (
@@ -75,8 +104,11 @@ class ImageVerdict:
     score: float
     confidence: float
     ai_probability: Optional[float] = None
+    #: ImageAuth has no manipulation head; kept for the image_analysis column.
     manipulation_probability: Optional[float] = None
     model_available: bool = False
+    band: Optional[str] = None
+    warnings: List[str] = field(default_factory=list)
     weights_used: Dict[str, float] = field(default_factory=dict)
     components: Dict[str, Any] = field(default_factory=dict)
     override_applied: Optional[str] = None
@@ -89,6 +121,7 @@ class ImageVerdict:
             "ai_probability": self.ai_probability,
             "manipulation_probability": self.manipulation_probability,
             "model_available": self.model_available,
+            "decided_by": "imageauth" if self.model_available else "file_checks",
             "weights_used": self.weights_used,
             "components": self.components,
             "override_applied": self.override_applied,
@@ -100,14 +133,8 @@ def _signal_score(signals: List[Any]) -> Optional[float]:
     Collapse a signal list to 0-100, with 50 meaning "no information".
 
     Evidence accumulates as the sum of direction * strength and is squashed
-    with tanh, so:
-      * a single weak signal moves the score only slightly (no_exif alone:
-        0.2 * 0.25 = 0.05 -> ~52.5), and
-      * several agreeing strong signals approach, but never exceed, the ends.
-
-    A weighted *mean* of directions -- the obvious alternative -- would let one
-    weak signal count at full force, because its strength cancels out of the
-    ratio. That made a lone "no EXIF" reading look like strong evidence.
+    with tanh, so one weak signal moves the score only slightly and several
+    agreeing strong signals approach, but never exceed, the ends.
     """
     if not signals:
         return None
@@ -115,132 +142,93 @@ def _signal_score(signals: List[Any]) -> Optional[float]:
     return 50.0 + 50.0 * math.tanh(evidence)
 
 
+def _generator_signal(metadata) -> Optional[Any]:
+    for signal in metadata.signals:
+        if signal.code == "generator_software_tag":
+            return signal
+    return None
+
+
 class ImageResultAggregator:
-    """Combines metadata, technical signals and the ImageAuth prior."""
+    """The model's band decides; without it, the file checks are weighed."""
 
-    def aggregate(self, metadata, technical, model_prediction=None) -> ImageVerdict:
-        model_available = bool(model_prediction and model_prediction.available)
+    def aggregate(self, metadata, technical, call: Optional[ModelCall] = None) -> ImageVerdict:
+        if call is not None and call.ok:
+            return self._from_model(call)
+        return self._from_file_checks(metadata, technical)
 
+    @staticmethod
+    def _from_model(call: ModelCall) -> ImageVerdict:
+        prediction = call.prediction or {}
+        p_ai = float(prediction["p_ai"])
+        return ImageVerdict(
+            assessment=BAND_TO_ASSESSMENT[prediction["band"]],
+            score=p_ai * 100.0,
+            confidence=round(max(p_ai, 1.0 - p_ai), 4),
+            ai_probability=p_ai,
+            model_available=True,
+            band=prediction["band"],
+            warnings=list(prediction.get("warnings") or []),
+            weights_used={"model": 1.0},
+            components={"model_version": call.version, "bands": call.bands},
+        )
+
+    @staticmethod
+    def _from_file_checks(metadata, technical) -> ImageVerdict:
         metadata_score = _signal_score(metadata.signals) if metadata.available else None
         technical_score = _signal_score(technical.signals) if technical.available else None
 
-        ai_probability = None
-        manipulation_probability = None
-        model_score = None
-        if model_available:
-            raw = model_prediction.raw or {}
-            ai_probability = raw.get("ai_probability")
-            manipulation_probability = raw.get("manipulation_probability")
-            if ai_probability is not None:
-                model_score = float(ai_probability) * 100.0
-
         contributions: Dict[str, float] = {}
-        weights: Dict[str, float] = {}
-
-        if model_score is not None:
-            contributions["model"] = model_score
-            weights["model"] = WEIGHTS_WITH_MODEL["model"]
         if technical_score is not None:
             contributions["technical"] = technical_score
-            weights["technical"] = (
-                WEIGHTS_WITH_MODEL if model_score is not None else WEIGHTS_NO_MODEL
-            )["technical"]
         if metadata_score is not None:
             contributions["metadata"] = metadata_score
-            weights["metadata"] = (
-                WEIGHTS_WITH_MODEL if model_score is not None else WEIGHTS_NO_MODEL
-            )["metadata"]
 
         if not contributions:
             return ImageVerdict(
                 assessment=ImageAssessment.UNABLE_TO_ANALYZE.value,
                 score=0.0,
                 confidence=0.0,
-                model_available=model_available,
                 components={"reason": "No analysis component produced a usable signal."},
             )
 
-        weight_sum = sum(weights.values()) or 1.0
-        normalized = {k: v / weight_sum for k, v in weights.items()}
-        score = sum(contributions[k] * normalized[k] for k in contributions)
+        total = sum(WEIGHTS_NO_MODEL[k] for k in contributions)
+        weights = {k: WEIGHTS_NO_MODEL[k] / total for k in contributions}
+        score = sum(contributions[k] * weights[k] for k in contributions)
 
         override = None
-
-        # A generator software tag is a fact, not an inference.
-        for signal in metadata.signals:
-            if signal.code == "generator_software_tag":
-                score = max(score, 88.0)
-                override = "generator_software_tag"
-                break
-
-        if model_score is None and override is None and score > NO_MODEL_SCORE_CEILING:
+        if _generator_signal(metadata) is not None:
+            # A generator software tag is a fact, not an inference.
+            score = max(score, 88.0)
+            override = "generator_software_tag"
+        elif score > NO_MODEL_SCORE_CEILING:
             score = NO_MODEL_SCORE_CEILING
             override = "no_model_ceiling"
 
-        assessment = self._band(score, manipulation_probability, metadata, technical)
+        if score >= BAND_AI_GENERATED:
+            assessment = ImageAssessment.LIKELY_AI_GENERATED.value
+            confidence = 0.9
+        elif score >= BAND_POSSIBLE_MANIPULATION:
+            assessment = ImageAssessment.POSSIBLE_MANIPULATION.value
+            confidence = round(min(0.6, 0.35 + 0.45 * (abs(score - 50.0) / 50.0)), 4)
+        else:
+            # Nothing flagged and no detector: not a finding in either direction.
+            assessment = ImageAssessment.UNABLE_TO_ANALYZE.value
+            confidence = 0.0
 
         return ImageVerdict(
             assessment=assessment,
             score=score,
-            confidence=self._confidence(score, model_prediction, model_available, override),
-            ai_probability=ai_probability,
-            manipulation_probability=manipulation_probability,
-            model_available=model_available,
-            weights_used=normalized,
+            confidence=confidence,
+            weights_used=weights,
             components={
                 "metadata_score": round(metadata_score, 2) if metadata_score is not None else None,
                 "technical_score": round(technical_score, 2) if technical_score is not None else None,
-                "model_score": round(model_score, 2) if model_score is not None else None,
                 "metadata_signal_count": len(metadata.signals),
                 "technical_signal_count": len(technical.signals),
-                "model_version": (
-                    model_prediction.model_version if model_prediction else None
-                ),
             },
             override_applied=override,
         )
-
-    @staticmethod
-    def _band(
-        score: float,
-        manipulation_probability: Optional[float],
-        metadata,
-        technical,
-    ) -> str:
-        if score >= BAND_AI_GENERATED:
-            return ImageAssessment.LIKELY_AI_GENERATED.value
-        if manipulation_probability is not None and manipulation_probability >= 0.5:
-            return ImageAssessment.POSSIBLE_MANIPULATION.value
-        if score >= BAND_POSSIBLE_MANIPULATION:
-            return ImageAssessment.POSSIBLE_MANIPULATION.value
-        return ImageAssessment.LIKELY_AUTHENTIC.value
-
-    @staticmethod
-    def _confidence(
-        score: float,
-        model_prediction,
-        model_available: bool,
-        override: Optional[str],
-    ) -> float:
-        if override == "generator_software_tag":
-            return 0.9
-
-        # Distance from the "no information" midpoint.
-        base = 0.35 + 0.45 * (abs(score - 50.0) / 50.0)
-
-        if model_available and model_prediction is not None:
-            # Derive from the out-of-distribution number, not the optimistic one.
-            ood = (model_prediction.raw or {}).get("ood_accuracy")
-            if isinstance(ood, (int, float)) and 0 < float(ood) <= 1:
-                base *= float(ood)
-            else:
-                # No held-out figure recorded: do not grant the model full trust.
-                base *= 0.8
-        else:
-            # Metadata and technical signals alone cannot carry high confidence.
-            base = min(base, 0.6)
-
-        return round(max(0.15, min(0.92, base)), 4)
 
 
 class ImageExplanationBuilder:
@@ -248,20 +236,24 @@ class ImageExplanationBuilder:
 
     HEADLINES = {
         ImageAssessment.LIKELY_AI_GENERATED.value: (
-            "Likely AI-generated — strong indicators consistent with synthetic imagery",
-            "সম্ভবত এআই-নির্মিত — কৃত্রিম ছবির সঙ্গে সঙ্গতিপূর্ণ শক্তিশালী লক্ষণ",
+            "Likely AI-generated",
+            "সম্ভবত এআই দিয়ে তৈরি",
+        ),
+        ImageAssessment.UNCERTAIN.value: (
+            "Can't tell with confidence",
+            "নিশ্চিতভাবে বলা যাচ্ছে না",
+        ),
+        ImageAssessment.NO_AI_SIGNS.value: (
+            "No signs of AI generation found",
+            "এআই দিয়ে তৈরির কোনো লক্ষণ পাওয়া যায়নি",
         ),
         ImageAssessment.POSSIBLE_MANIPULATION.value: (
-            "Possible manipulation — some indicators suggest the image may have been edited",
-            "সম্ভাব্য কারসাজি — কিছু লক্ষণ ইঙ্গিত দেয় ছবিটি সম্পাদনা করা হতে পারে",
-        ),
-        ImageAssessment.LIKELY_AUTHENTIC.value: (
-            "Likely authentic — no significant indicators of manipulation or AI generation",
-            "সম্ভবত আসল — কারসাজি বা এআই-নির্মাণের উল্লেখযোগ্য লক্ষণ নেই",
+            "Possible editing — some file checks suggest the image may have been edited",
+            "সম্ভাব্য সম্পাদনা — ফাইলের কিছু লক্ষণ ইঙ্গিত দেয় ছবিটি সম্পাদনা করা হতে পারে",
         ),
         ImageAssessment.UNABLE_TO_ANALYZE.value: (
-            "Unable to analyze — insufficient data to assess this image",
-            "বিশ্লেষণ করা যায়নি — এই ছবি মূল্যায়নের মতো যথেষ্ট তথ্য নেই",
+            "Unable to analyze — not checked for AI generation",
+            "বিশ্লেষণ করা যায়নি — এআই যাচাই করা সম্ভব হয়নি",
         ),
     }
 
@@ -271,10 +263,9 @@ class ImageExplanationBuilder:
         metadata,
         technical,
         degraded_messages: Optional[List[str]] = None,
+        no_model_message: Optional[tuple] = None,
     ) -> Dict[str, Any]:
-        headline, headline_bn = self.HEADLINES.get(
-            verdict.assessment, self.HEADLINES[ImageAssessment.UNABLE_TO_ANALYZE.value]
-        )
+        headline, headline_bn = self.HEADLINES[verdict.assessment]
 
         findings: List[Dict[str, Any]] = []
         for signal in list(metadata.signals) + list(technical.signals):
@@ -285,7 +276,7 @@ class ImageExplanationBuilder:
                     "points_to": (
                         "synthetic"
                         if signal.direction > 0.1
-                        else "authentic"
+                        else "camera"
                         if signal.direction < -0.1
                         else "neutral"
                     ),
@@ -296,31 +287,49 @@ class ImageExplanationBuilder:
                 }
             )
 
-        if verdict.model_available:
-            model_note = (
-                f"The ImageAuth detector put the probability of AI generation at "
-                f"{verdict.ai_probability:.0%}."
-                if verdict.ai_probability is not None
-                else "The ImageAuth detector returned a result."
+        notes = [
+            {"code": code, "text": RELIABILITY_NOTES[code][0], "text_bn": RELIABILITY_NOTES[code][1]}
+            for code in verdict.warnings
+            if code in RELIABILITY_NOTES
+        ]
+
+        # The band stands, but a tag that contradicts it must be seen next to it.
+        metadata_note = metadata_note_bn = None
+        generator = _generator_signal(metadata)
+        if (
+            generator is not None
+            and verdict.model_available
+            and verdict.assessment != ImageAssessment.LIKELY_AI_GENERATED.value
+        ):
+            name = (generator.detail or {}).get("generator") or "an AI image generator"
+            metadata_note = (
+                f"However, this file's own metadata names {name}, an AI image generator. "
+                f"That is separate evidence that it is AI-generated."
             )
-        else:
-            model_note = (
-                "The ImageAuth detector was not available for this scan. This "
-                "assessment rests on the file's metadata and the technical signals "
-                "alone, which are weaker evidence than a trained detector."
+            metadata_note_bn = (
+                f"তবে ফাইলটির নিজস্ব মেটাডেটায় {name} নামের একটি এআই ইমেজ জেনারেটরের নাম রয়েছে। "
+                f"এটি ছবিটি এআই দিয়ে তৈরি হওয়ার আলাদা প্রমাণ।"
             )
+
+        summary, summary_bn = self._summary(verdict, no_model_message)
 
         return {
             "headline": headline,
             "headline_bn": headline_bn,
-            "summary": self._summary(verdict, metadata, technical),
+            "summary": summary,
+            "summary_bn": summary_bn,
             "findings": findings,
-            "model_note": model_note,
+            "reliability_notes": notes,
+            "metadata_note": metadata_note,
+            "metadata_note_bn": metadata_note_bn,
+            "about": ABOUT_CHECK,
+            "about_bn": ABOUT_CHECK_BN,
             "standing_caveat": STANDING_CAVEAT,
             "standing_caveat_bn": STANDING_CAVEAT_BN,
             "degraded": degraded_messages or [],
             "scoring": {
                 "score": round(verdict.score, 2),
+                "decided_by": "imageauth" if verdict.model_available else "file_checks",
                 "weights": verdict.weights_used,
                 "components": verdict.components,
                 "override_applied": verdict.override_applied,
@@ -328,38 +337,63 @@ class ImageExplanationBuilder:
         }
 
     @staticmethod
-    def _summary(verdict: ImageVerdict, metadata, technical) -> str:
-        parts: List[str] = []
+    def _summary(verdict: ImageVerdict, no_model_message: Optional[tuple]) -> tuple:
+        if verdict.model_available:
+            pct = f"{verdict.ai_probability:.0%}"
+            # One decimal when uncertain: 78.3% against a 79.4% cut-off must not
+            # round to the same number.
+            exact = f"{verdict.ai_probability:.1%}"
+            bands = verdict.components.get("bands") or {}
+            low, high = bands.get("likely_real_below"), bands.get("likely_ai_from")
+            cutoffs = cutoffs_bn = ""
+            if low is not None and high is not None:
+                cutoffs = (
+                    f" It says \"Likely AI-generated\" only from {high:.1%}, and \"No signs "
+                    f"of AI generation\" only below {low:.1%}."
+                )
+                cutoffs_bn = (
+                    f" {high:.1%} বা তার বেশি হলেই কেবল \"সম্ভবত এআই দিয়ে তৈরি\" এবং {low:.1%}-এর কম "
+                    f"হলেই কেবল \"এআই-এর লক্ষণ নেই\" বলা হয়।"
+                )
+            text = {
+                ImageAssessment.LIKELY_AI_GENERATED.value: (
+                    f"ImageAuth put the AI likelihood of this image at {pct}.",
+                    f"ImageAuth-এর মতে ছবিটি এআই দিয়ে তৈরি হওয়ার সম্ভাবনা {pct}।",
+                ),
+                ImageAssessment.UNCERTAIN.value: (
+                    f"ImageAuth put the AI likelihood at {exact}, which is inside the range "
+                    f"where it does not decide.{cutoffs}",
+                    f"ImageAuth-এর মতে এআই সম্ভাবনা {exact}, যা কোনো দিকে সিদ্ধান্ত নেওয়ার জন্য যথেষ্ট "
+                    f"নয়।{cutoffs_bn}",
+                ),
+                ImageAssessment.NO_AI_SIGNS.value: (
+                    f"ImageAuth put the AI likelihood at {pct} and found no signs of AI "
+                    f"generation. This does not prove the image is a genuine photo.",
+                    f"ImageAuth-এর মতে এআই সম্ভাবনা {pct}; এআই দিয়ে তৈরির লক্ষণ পাওয়া যায়নি। এটি ছবিটি "
+                    f"আসল হওয়ার প্রমাণ নয়।",
+                ),
+            }[verdict.assessment]
+            return text
 
+        message, message_bn = no_model_message or (
+            "The ImageAuth detector gave no answer for this scan.",
+            "এই স্ক্যানে ImageAuth ডিটেক্টর উত্তর দেয়নি।",
+        )
         if verdict.override_applied == "generator_software_tag":
-            parts.append(
-                "This file's own metadata names an AI image generator as the software "
-                "that produced it."
+            extra = (
+                " This file's own metadata names an AI image generator as the software "
+                "that produced it.",
+                " ফাইলটির নিজস্ব মেটাডেটায় নির্মাতা সফটওয়্যার হিসেবে একটি এআই ইমেজ জেনারেটরের নাম রয়েছে।",
+            )
+        elif verdict.assessment == ImageAssessment.POSSIBLE_MANIPULATION.value:
+            extra = (
+                " Some of the file checks below suggest the image may have been edited.",
+                " নিচের ফাইল যাচাইয়ের কিছু লক্ষণ ইঙ্গিত দেয় ছবিটি সম্পাদনা করা হতে পারে।",
             )
         else:
-            pointing_synthetic = [
-                s
-                for s in list(metadata.signals) + list(technical.signals)
-                if s.direction > 0.1
-            ]
-            if not pointing_synthetic:
-                parts.append(
-                    "No signal in the metadata or the technical analysis points toward "
-                    "synthetic generation or editing."
-                )
-            else:
-                parts.append(
-                    f"{len(pointing_synthetic)} signal"
-                    + ("s" if len(pointing_synthetic) > 1 else "")
-                    + " point toward synthetic generation or editing: "
-                    + ", ".join(s.code.replace("_", " ") for s in pointing_synthetic[:3])
-                    + "."
-                )
-
-        if not verdict.model_available:
-            parts.append(
-                "This is a partial result: the ImageAuth detector was unavailable."
+            extra = (
+                " Only the file checks below were run, and they cannot tell whether an "
+                "image is AI-generated.",
+                " কেবল নিচের ফাইল যাচাইগুলো করা হয়েছে; এগুলো দিয়ে ছবিটি এআই-নির্মিত কি না বলা যায় না।",
             )
-
-        parts.append(STANDING_CAVEAT)
-        return " ".join(parts)
+        return message + extra[0], message_bn + extra[1]

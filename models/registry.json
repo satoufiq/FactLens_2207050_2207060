@@ -6,16 +6,16 @@
     "",
     "HOW TO ACTIVATE A MODEL",
     "-----------------------",
-    "1. Train and evaluate in training/, then export to ONNX.",
-    "2. Copy the .onnx file and its tokenizer directory under models/.",
-    "3. Fill in 'artifact', 'version', 'metrics', 'decision_threshold' and",
-    "   'exported_at' in that model's entry below, and set 'registered': true.",
+    "1. Train with the notebook in training/.",
+    "2. Copy its output folder (config, weights, tokenizer) under models/.",
+    "3. Fill in 'artifact', 'version', 'metrics' and 'decision_threshold' in",
+    "   that model's entry below, and set 'registered': true.",
     "4. Restart the service, or POST /api/v1/admin/registry/reload.",
     "",
     "An entry whose 'artifact' is null -- or whose artifact file is missing --",
     "makes its provider report unavailable. The owning module then runs on its",
     "non-ML signals and marks the scan PARTIAL. That is the designed degraded",
-    "mode, not a failure, and it is what all three models are in right now.",
+    "mode, not a failure. (PyTorch models are loaded by their own service.)",
     "",
     "A model is only accepted for integration when its external-set Macro F1",
     "is within the declared margin of its in-distribution score (see",
@@ -330,22 +330,38 @@
     },
     {
       "name": "ImageAuth",
-      "registered": false,
-      "version": "0.0.0-unregistered",
-      "task": "Binary classification -- Authentic / AI-generated, with a separate manipulation head",
-      "base_architecture": "google/vit-base-patch16-224",
-      "artifact": null,
-      "artifact_format": "onnx",
+      "registered": true,
+      "version": "imageauth-dinov3l-d3badfa7",
+      "model_runs_name": "imageauth",
+      "task": "Binary classification -- real / AI-generated; shown as three bands (Likely AI / Uncertain / Likely real). No manipulation head.",
+      "base_architecture": "facebook/dinov3-vitl16-pretrain-lvd1689m (frozen, gated licence) + LoRA r=8 merged at load + MLP head on [CLS, mean patch]",
+      "artifact": "imageauth/imageauth_config.json",
+      "artifact_format": "pytorch",
+      "serving": "PyTorch, CPU (services/image-service/src/providers). Not served through the shared ONNX providers.",
       "tokenizer": null,
+      "weights": [
+        "imageauth/imageauth_dinov3l_lora.pt"
+      ],
+      "backbone": "imageauth/backbone (downloaded once with services/image-service/scripts/download_backbone.py)",
       "labels": [
-        "AUTHENTIC",
-        "AI_GENERATED"
+        "real",
+        "ai-generated"
       ],
       "max_sequence_length": null,
-      "decision_threshold": null,
-      "load_policy": "on_demand",
-      "idle_release_s": 300,
-      "training_dataset": "Public real-image corpora paired with generated images from several model families",
+      "decision_threshold": {
+        "threshold": 0.63,
+        "likely_ai_from": 0.75,
+        "likely_real_below": 0.55,
+        "trained_bands": {
+          "likely_ai_from": 0.7939054369926453,
+          "likely_real_below": 0.3844468295574188
+        },
+        "bands_note": "Set to a 20-point range on 2026-11-25 at the owner's request, placed where the two errors are about equal. Estimated from the clean-view counts in training/imageauth_log.txt, interpolating linearly inside the trained range (no per-image predictions): uncertain 18.5% -> about 10%, real images called Likely AI 6.0% -> about 8.5%, AI images called Likely real 6.4% -> about 8.6%, accuracy when it decides 92.4% -> about 90.6%. Measured on 132 Defactify test images (53 real, 79 AI): 8 uncertain, 0 real called AI, 11 AI missed. Trained bands are still in imageauth_config.json.",
+        "temperature": 1.333132266998291,
+        "source": "threshold and temperature: imageauth_config.json (read at load). Bands: IMAGEAUTH_LIKELY_REAL_BELOW / IMAGEAUTH_LIKELY_AI_FROM in services/image-service/src/core/config.py"
+      },
+      "load_policy": "resident",
+      "training_dataset": "32000 images from 2503 generators",
       "training_commit": null,
       "exported_at": null,
       "metrics": {
@@ -354,13 +370,78 @@
           "accuracy": null
         },
         "external": {
-          "held_out_generator": null,
-          "held_out_generator_auc": null,
-          "held_out_generator_accuracy": null
+          "dataset": "CommunityForensics-Eval, 4000 images per condition; generators not used in training",
+          "held_out_generator_auc": 0.9479523749999998,
+          "calibration_source": "CommunityForensics-Eval, 2-fold cross-fit, fakes split by generator",
+          "calibrated_crossfit": {
+            "clean": {
+              "auc": 0.9479523749999998,
+              "accuracy": 0.87625,
+              "real_acc": 0.8485,
+              "fake_acc": 0.904,
+              "balanced_acc": 0.87625,
+              "ece": 0.02388709652348188
+            },
+            "social": {
+              "auc": 0.924944875,
+              "accuracy": 0.85775,
+              "real_acc": 0.863,
+              "fake_acc": 0.8525,
+              "balanced_acc": 0.85775,
+              "ece": 0.021660764093336192
+            },
+            "heavy": {
+              "auc": 0.8709655,
+              "accuracy": 0.7825,
+              "real_acc": 0.8695,
+              "fake_acc": 0.6955,
+              "balanced_acc": 0.7825,
+              "ece": 0.027798266068944946
+            }
+          },
+          "before_recalibration": {
+            "clean": {
+              "n": 4000,
+              "threshold": 0.22,
+              "auc": 0.9479523749999998,
+              "ap": 0.9571468307041553,
+              "accuracy": 0.8275,
+              "real_acc": 0.706,
+              "fake_acc": 0.949,
+              "balanced_acc": 0.8274999999999999,
+              "ece": 0.08878998316824434
+            },
+            "social": {
+              "n": 4000,
+              "threshold": 0.22,
+              "auc": 0.924944875,
+              "ap": 0.9354676959822535,
+              "accuracy": 0.8245,
+              "real_acc": 0.7385,
+              "fake_acc": 0.9105,
+              "balanced_acc": 0.8245,
+              "ece": 0.10125168827176094
+            },
+            "heavy": {
+              "n": 4000,
+              "threshold": 0.22,
+              "auc": 0.8709655,
+              "ap": 0.879766104552334,
+              "accuracy": 0.78625,
+              "real_acc": 0.7345,
+              "fake_acc": 0.838,
+              "balanced_acc": 0.78625,
+              "ece": 0.13413661205768587
+            }
+          },
+          "note": "AUC does not depend on calibration. The accuracies under calibrated_crossfit use a temperature and threshold fitted on the other half of this same evaluation set, so it measures unseen generators (fakes are split by generator) but not an unseen benchmark. before_recalibration uses the threshold chosen on validation data alone."
         },
-        "note": "User-facing confidence is derived from the out-of-distribution figure, not the in-distribution one. A detector trained on one generator family often scores above 95% in-distribution and near chance on a generator it has never seen."
+        "acceptance": {
+          "passed": null,
+          "reason": "The gate compares macro F1, which the training log does not report. Balanced accuracy in training/imageauth_log.txt is 0.9992 on its own validation images and 0.8275 (0.8762 after recalibration) on unseen generators: a drop of 0.12 to 0.17, above the declared 0.10 margin if that were used instead."
+        }
       },
-      "notes": "Awaiting the trained artifact. Until it is registered, Image Check runs on EXIF metadata plus the noise, compression and frequency-domain signals, and every image scan is marked PARTIAL."
+      "notes": "Integrated 2026-11-24. src/providers/image_model_provider.py is a verbatim copy of the training notebook's preprocessing and model code. The proposal's ImageAuth spec (ViT-B/16, ONNX, on-demand load with idle release, manipulation head) describes a different model from this one."
     }
   ],
   "pretrained_components": {
@@ -375,14 +456,18 @@
       "rationale": "OCR is a solved, well-served problem; training a Bangla text recognizer would consume the project's entire budget while producing something worse than what exists."
     },
     "semantic_relevance": {
-      "status": "not yet integrated",
-      "planned": "multilingual sentence-embedding model",
-      "current_implementation": "deterministic lexical and fuzzy matching"
+      "status": "deviation from proposal (recorded 2026-11-22)",
+      "proposal": "multilingual sentence-embedding model scores claim-evidence similarity (Module 1, step 10)",
+      "current_implementation": "deterministic lexical and fuzzy matching with Bangla normalisation and predicate alignment",
+      "rationale": "Each claim retrieves only a handful of passages, so lexical/fuzzy relevance is adequate for filtering, and every relevance score stays inspectable. The deployment machine (11 GB RAM) already holds BanglaVerify (~1 GB) and ScamNet-BN (~2.3 GB per ensemble member); another transformer would push the rumour worker past what it can load reliably.",
+      "revisit_when": "the system runs on the proposal's 8 GB-plus server, or an evaluation shows relevant evidence being dropped"
     },
     "nli": {
-      "status": "not yet integrated",
-      "planned": "multilingual NLI model for supporting / contradicting / neutral labelling",
-      "current_implementation": "deterministic cue-based stance matcher"
+      "status": "deviation from proposal (recorded 2026-11-22)",
+      "proposal": "multilingual NLI model labels each claim-evidence pair supporting / contradicting / neutral (Module 1, step 11)",
+      "current_implementation": "deterministic cue-based stance matcher with polarity detection, feeding the verdict gate",
+      "rationale": "A multilingual NLI model (mDeBERTa/XLM-R class) adds roughly 1 GB per rumour worker and several seconds per evidence pair on CPU, against the 20 s p95 target for a rumour scan. The cue-based matcher keeps every stance decision explainable to the user. BanglaVerify decides alone when it is confident; the matcher only matters below that bar.",
+      "revisit_when": "an evaluation set of labelled claim-evidence pairs exists to show the NLI model beats the cue matcher on Bangla"
     }
   }
 }

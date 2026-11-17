@@ -11,19 +11,26 @@ pyjwt>=2.10.0
 # -- persistence
 sqlalchemy>=2.0.0
 psycopg2-binary>=2.9.9
-alembic>=1.13.0
 
 # -- async processing
 celery>=5.4.0
 redis>=5.0.0
 
-# -- model serving (ONNX Runtime, CPU inference)
-onnxruntime>=1.18.0
+# -- ImageAuth (PyTorch; DINOv3 ViT-L + LoRA)
+# The Dockerfile installs the CPU-only torch wheel first; this line is then
+# already satisfied. If torchao < 0.16 is installed peft refuses to start:
+# uninstall torchao (ImageAuth does not use it) rather than pinning peft down.
+torch
+transformers>=4.56
+peft>=0.10
 
 # -- image processing and forensics
 pillow>=10.0.0
 numpy>=1.26.0
-opencv-python-headless>=4.9.0
+
+# -- tests
+pytest>=8.0.0
+httpx2>=2.0.0
 
 # -- shared library
 -e ./services/shared

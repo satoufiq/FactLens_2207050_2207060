@@ -5,9 +5,9 @@ Examines uploaded images for indicators of AI generation or digital
 manipulation, combining the ImageAuth detector with EXIF metadata, noise and
 compression analysis, and frequency-domain checks.
 
-While the ImageAuth artifact is unregistered the module runs on metadata and
-the technical signals alone and marks every scan PARTIAL -- the degraded mode
-the proposal specifies, not a failure.
+When ImageAuth is not loaded the module runs on metadata and the technical
+signals alone and marks every scan PARTIAL -- the degraded mode the proposal
+specifies, not a failure.
 """
 
 from __future__ import annotations
@@ -23,7 +23,6 @@ if str(root_dir) not in sys.path:
 
 from factlens_common import __version__ as common_version  # noqa: E402
 from factlens_common.cache import get_cache  # noqa: E402
-from factlens_common.providers.image_model import ImageAuthProvider  # noqa: E402
 from factlens_common.providers.registry import get_registry  # noqa: E402
 from factlens_common.queue import queue_health  # noqa: E402
 from factlens_common.ratelimit import get_rate_limiter  # noqa: E402
@@ -54,14 +53,19 @@ async def lifespan(app: FastAPI):
         summary["total_count"],
     )
 
-    provider = ImageAuthProvider()
-    if provider.is_available():
-        logger.info("ImageAuth %s available (loads on demand).", provider.version())
+    # ImageAuth is loaded by the process that runs scans: the Celery worker, or
+    # this process when Redis is down and Celery runs eagerly. Never per request.
+    from src.providers.imageauth import files_present
+    from src.workers.tasks import celery_app, load_imageauth
+
+    if celery_app.conf.get("task_always_eager"):
+        logger.info("Celery is in eager mode: loading ImageAuth in the API process.")
+        load_imageauth()
     else:
-        logger.warning(
-            "ImageAuth unavailable: %s Image scans will run on metadata and "
-            "technical signals, and will be marked PARTIAL.",
-            provider.unavailable_reason(),
+        files = files_present(settings.IMAGEAUTH_MODEL_DIR, settings.IMAGEAUTH_BACKBONE_DIR)
+        logger.info(
+            "ImageAuth files %s; the image worker loads the model.",
+            "present" if files["complete"] else f"INCOMPLETE: {files}",
         )
 
     logger.info(
@@ -101,10 +105,20 @@ app.include_router(api_router)
 @app.get("/health")
 @app.get("/api/v1/health")
 def health():
+    from src.providers.imageauth import get_imageauth_runtime
     from src.workers.tasks import celery_app
 
-    provider = ImageAuthProvider()
-    degraded = [] if provider.is_available() else ["ImageAuth"]
+    model_health = get_imageauth_runtime().health()
+    # The model counts as up when the process that runs scans has it loaded:
+    # this process in eager mode, otherwise the worker's published report.
+    if celery_app.conf.get("task_always_eager"):
+        model_up = model_health["loaded_in_this_process"]
+    else:
+        worker = model_health.get("worker_status") or {}
+        model_up = bool(worker.get("available"))
+        if worker.get("version"):
+            model_health["version"] = worker["version"]
+    degraded = [] if model_up else ["ImageAuth"]
 
     return {
         "service": settings.PROJECT_NAME,
@@ -116,7 +130,7 @@ def health():
         "queue": queue_health(celery_app),
         "cache": get_cache().health(),
         "rate_limiter": get_rate_limiter().health(),
-        "model": provider.health(),
+        "model": {**model_health, "available": model_up},
         "storage": image_store.health(),
     }
 
