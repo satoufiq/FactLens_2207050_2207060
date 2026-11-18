@@ -1,10 +1,11 @@
 import os
 import logging
-from typing import Dict, Any, Optional
+from typing import Dict, Any
 import requests
 import trafilatura
 from bs4 import BeautifulSoup
 
+from ..utils.page_text import decode_page
 from ..utils.url_validator import is_safe_url
 
 logger = logging.getLogger("FactLens.EvidenceExtraction")
@@ -76,7 +77,7 @@ class EvidenceExtractionService:
                     raw_bytes.extend(chunk)
                     if len(raw_bytes) > MAX_RESPONSE_BYTES:
                         break
-                html_content = raw_bytes.decode(resp.encoding or "utf-8", errors="replace")
+                html_content = decode_page(raw_bytes, resp.headers.get("Content-Type"))
             else:
                 return {
                     "url": url,

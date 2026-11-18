@@ -25,8 +25,8 @@ draft's diagram forked before query generation, which is not executable -- the
 search cannot begin before its queries exist -- so the fork happens *after*
 claim extraction, with query generation inside the evidence branch.
 
-Step 12 runs in two layers: the Mamdani fuzzy inference system scores the
-signals, then the precedence gate enforces that evidence outranks the model.
+Step 12 is the precedence gate (result_precedence.py): BanglaVerify decides when
+it is confident, otherwise the retrieved evidence does.
 """
 
 from __future__ import annotations
@@ -38,7 +38,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 from factlens_common.lifecycle import RumorVerdict
-from factlens_common.modelruns import record_model_run, record_raw_run
+from factlens_common.modelruns import record_model_run
 from factlens_common.scanflow import DegradationLog, ScanOutcome
 from factlens_common.schema import Evidence, SearchQueryRecord, UrlAnalysis
 from factlens_common.urlanalysis import get_url_analyzer
@@ -46,10 +46,10 @@ from sqlalchemy.orm import Session
 
 from ..adapters.banglabert_adapter import BanglaVerifyAdapter
 from ..core.config import settings
+from ..utils.source_registry import evaluate_source_reliability
 from .claim_preprocessing_service import ClaimPreprocessingService
 from .evidence_extraction_service import EvidenceExtractionService
 from .evidence_matching_service import EvidenceMatchingService
-from .fuzzy_verdict_service import FuzzyVerdictService
 from .link_extraction_service import LinkExtractionService
 from .query_generation_service import QueryGenerationService
 from .result_precedence import ResultPrecedenceGate
@@ -63,10 +63,8 @@ class RumourVerificationFacade:
     """
     Facade coordinating the rumor verification lifecycle.
 
-    The pipeline stages are unchanged in substance from the working service;
-    what is new is that the model now sits behind a provider (and is currently
-    unavailable), the verdict passes through the precedence gate, URL analysis
-    is persisted, and every inference writes a model_runs row.
+    The model sits behind a provider, the verdict passes through the precedence
+    gate, and every inference writes a model_runs row.
     """
 
     def __init__(self, db: Session):
@@ -78,7 +76,6 @@ class RumourVerificationFacade:
         self.extraction_service = EvidenceExtractionService()
         self.reliability_service = SourceReliabilityService()
         self.matching_service = EvidenceMatchingService()
-        self.fuzzy_service = FuzzyVerdictService()
         self.link_service = LinkExtractionService()
         self.url_analyzer = get_url_analyzer()
         self.precedence = ResultPrecedenceGate()
@@ -160,14 +157,8 @@ class RumourVerificationFacade:
                 ),
             )
 
-        # Step 12 -- result aggregation: fuzzy inference for the evidence scores,
-        # then the weighted combination (BanglaVerify first, evidence as backup).
-        fuzzy_result = self._run_fuzzy(
-            model_prediction, analyzed_evidence, independent_sources, temporal_profile
-        )
-
+        # Step 12 -- result aggregation: clear evidence first, then BanglaVerify.
         decision = self.precedence.decide(
-            fuzzy_result=fuzzy_result,
             evidence_items=analyzed_evidence,
             model_prediction=model_prediction,
             independent_sources=independent_sources,
@@ -176,7 +167,7 @@ class RumourVerificationFacade:
 
         # Step 13 -- explanation generation.
         explanation = self._build_explanation(
-            decision, fuzzy_result, analyzed_evidence, model_prediction, degradation
+            decision, analyzed_evidence, model_prediction, degradation
         )
 
         self._persist(scan_id, analyzed_evidence, queries_executed, url_results,
@@ -193,13 +184,6 @@ class RumourVerificationFacade:
             limitations=self._limitations(decision, degradation, search_performed),
             detail={
                 "precedence": decision.as_dict(),
-                "fuzzy_scores": {
-                    "support_score": fuzzy_result.get("support_score"),
-                    "contradiction_score": fuzzy_result.get("contradiction_score"),
-                    "decision_margin": fuzzy_result.get("decision_margin"),
-                    "fuzzy_verdict": fuzzy_result.get("verdict"),
-                    "engine": "Mamdani FIS, centroid defuzzification",
-                },
                 "banglaverify": self.model.describe(),
                 "model_prediction": {
                     "available": model_prediction.available,
@@ -227,7 +211,7 @@ class RumourVerificationFacade:
                 "pipeline": (
                     "normalize -> extract claim -> [BanglaVerify | "
                     "queries -> search -> extract -> relevance -> stance] -> "
-                    "fuzzy -> precedence -> explain"
+                    "precedence -> explain"
                 ),
             },
             signal_summary={
@@ -309,20 +293,20 @@ class RumourVerificationFacade:
         if link_article and link_article.get("headline"):
             candidates.append(self._submitted_article_candidate(link_article, raw_text))
 
-        for item in raw_results[: settings.MAX_EVIDENCE_ITEMS]:
+        items = raw_results[: settings.MAX_EVIDENCE_ITEMS]
+        with ThreadPoolExecutor(max_workers=max(1, len(items)), thread_name_prefix="fetch") as pool:
+            fetched = [pool.submit(self.extraction_service.extract_evidence, item) for item in items]
+
+        for item, future in zip(items, fetched):
             try:
-                extracted = self.extraction_service.extract_evidence(item)
+                extracted = future.result()
                 # The outlet is identified from the URL; the article title is not a publisher name.
-                evaluation = self.reliability_service.evaluate_source(
-                    url=item.get("url", ""),
-                    publisher=None,
-                    claim_context=claim_data,
-                )
+                evaluation = evaluate_source_reliability(item.get("url", ""))
                 candidates.append(
                     {
                         **item,
                         **extracted,
-                        "source_reliability": evaluation["adjusted_reliability"],
+                        "source_reliability": evaluation["source_reliability"],
                         "publisher": evaluation.get("source_name", "Web Source"),
                         "is_primary_official": evaluation.get("is_primary_official", False),
                         "tier": evaluation.get("tier", "SECONDARY_NEWS"),
@@ -341,6 +325,15 @@ class RumourVerificationFacade:
         for candidate in deduped:
             try:
                 scores = self.matching_service.analyze_evidence_item(claim_data, candidate)
+                if candidate.get("is_submitted_article") and not candidate.get("is_primary_official"):
+                    # The claim was taken from this article, so agreeing with it
+                    # proves nothing. Only an official source speaks for itself.
+                    scores.update(
+                        stance="NEUTRAL",
+                        support_score=0.0,
+                        contradiction_score=0.0,
+                        reason="This is the article you submitted; it cannot confirm itself.",
+                    )
                 analyzed.append({**candidate, **scores, "stance_source": "MATCHER"})
             except Exception as exc:  # noqa: BLE001
                 logger.debug("Stance matching failed: %s", exc)
@@ -362,7 +355,7 @@ class RumourVerificationFacade:
     def _submitted_article_candidate(
         link_article: Dict[str, Any], raw_text: str
     ) -> Dict[str, Any]:
-        is_primary = bool(link_article.get("is_primary_official"))
+        info = evaluate_source_reliability(link_article.get("url") or raw_text)
         return {
             "title": link_article.get("headline", "Submitted News Article"),
             "url": link_article.get("url", raw_text),
@@ -370,13 +363,10 @@ class RumourVerificationFacade:
             "publisher": link_article.get("publisher", "Submitted Media Outlet"),
             "snippet": (link_article.get("body") or "")[:400],
             "source_type": "Submitted News Article",
-            "source_reliability": 94.0 if is_primary else 75.0,
-            "is_primary_official": is_primary,
-            "tier": "PRIMARY_OFFICIAL" if is_primary else "SECONDARY_NEWS",
-            "relevance_score": 96.0,
-            "directness_score": 95.0,
-            "stance": "SUPPORTING",
-            "relationship": "SUPPORTING",
+            "source_reliability": info["source_reliability"],
+            "is_primary_official": info["is_primary_official"],
+            "tier": info["tier"],
+            "is_submitted_article": True,
         }
 
     def _analyze_urls(
@@ -406,62 +396,11 @@ class RumourVerificationFacade:
                 logger.debug("URL analysis failed for %s: %s", url, exc)
         return results
 
-    def _run_fuzzy(
-        self,
-        model_prediction,
-        evidence_items: List[Dict[str, Any]],
-        independent_sources: int,
-        temporal_profile: Dict[str, Any],
-    ) -> Dict[str, Any]:
-        """
-        Run the Mamdani FIS.
-
-        When BanglaVerify is unavailable the model antecedent is fed a neutral
-        50 with an UNCERTAIN label, so the inference runs on the evidence
-        antecedents alone rather than being handed a fabricated prior.
-        """
-        if model_prediction.available:
-            confidence = float(model_prediction.confidence or 0.5) * 100.0
-            label = "RUMOR" if model_prediction.label == "FAKE" else "AUTHENTIC"
-        else:
-            confidence = 50.0
-            label = "UNCERTAIN"
-
-        try:
-            return self.fuzzy_service.evaluate_verdict(
-                banglabert_confidence=confidence,
-                banglabert_label=label,
-                evidence_items=evidence_items,
-                independent_sources_count=independent_sources,
-                temporal_profile=temporal_profile,
-            )
-        except Exception as exc:  # noqa: BLE001
-            logger.exception("Fuzzy inference failed; falling back to evidence counts")
-            supporting = sum(1 for e in evidence_items if e.get("stance") == "SUPPORTING")
-            contradicting = sum(
-                1 for e in evidence_items if e.get("stance") == "CONTRADICTING"
-            )
-            if contradicting > supporting:
-                verdict, support, contra = "CONTRADICTED", 30.0, 70.0
-            elif supporting > contradicting:
-                verdict, support, contra = "SUPPORTED", 70.0, 30.0
-            else:
-                verdict, support, contra = "UNVERIFIED", 50.0, 50.0
-            return {
-                "verdict": verdict,
-                "support_score": support,
-                "contradiction_score": contra,
-                "decision_margin": abs(support - contra),
-                "explanation": {"english": "", "bangla": ""},
-                "fallback": f"Fuzzy inference unavailable: {exc}",
-            }
-
     # -- explanation -------------------------------------------------------
 
     def _build_explanation(
         self,
         decision,
-        fuzzy_result: Dict[str, Any],
         evidence_items: List[Dict[str, Any]],
         model_prediction,
         degradation: DegradationLog,
@@ -474,7 +413,6 @@ class RumourVerificationFacade:
         to that.
         """
         headline, headline_bn = self._headline(decision.verdict)
-        fuzzy_text = fuzzy_result.get("explanation") or {}
 
         supporting = [e for e in evidence_items if e.get("stance") == "SUPPORTING"]
         contradicting = [e for e in evidence_items if e.get("stance") == "CONTRADICTING"]
@@ -521,7 +459,6 @@ class RumourVerificationFacade:
             "decided_by": decision.decided_by,
             "disagreement": decision.disagreement,
             "model_note": model_note,
-            "fuzzy_narrative": fuzzy_text.get("english") or "",
             "degraded": degradation.user_messages(),
             "unverified_notice": (
                 "Unverified means FactLens could not find evidence either way. It does "

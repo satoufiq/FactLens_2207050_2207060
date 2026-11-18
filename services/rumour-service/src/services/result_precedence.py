@@ -1,28 +1,34 @@
 """
-Final verdict: BanglaVerify is the primary tool, web evidence the backup.
+Final verdict: clear web evidence first, then BanglaVerify.
 
 Rule
 ----
-1. **Confident model -> the model decides.** When BanglaVerify's confidence in
-   its own label (probability of the predicted class) is at least
-   ``MODEL_DECISIVE_CONFIDENCE`` (0.80), the verdict follows the model alone:
-   REAL -> Supported, FAKE -> Contradicted. Evidence is still reported, and a
-   disagreement is stated, but it does not change the verdict.
+1. **Clear evidence decides.** Supporting and contradicting strength (match
+   quality x source reliability, combined by noisy-or) are compared. When one
+   side reaches ``EVIDENCE_CLEAR`` and outweighs the other by
+   ``EVIDENCE_MARGIN``, it gives the verdict, whatever the model says. One
+   credible article that states or denies the claim is enough; one social media
+   post is not. Syndicated copies of one story count once.
 
-   Claims tied to a time window (আজকে / গতকাল / আগামীকাল / পরশু / এই মাসে /
-   আগামী বছর ...) need evidence more -- a text model cannot know whether a
-   particular day's event happened -- so for them the bar is raised by
-   ``TEMPORAL_BAR_RAISE`` (to 0.90): only a very confident model decides alone.
+2. **Otherwise a confident model decides.** BanglaVerify judges how a text
+   reads, so without clear evidence it decides alone only when its confidence in
+   its own label is at least ``MODEL_DECISIVE_CONFIDENCE`` (0.80). For claims
+   tied to a time window (আজকে / গতকাল / আগামীকাল / পরশু / এই মাসে / আগামী
+   বছর ...) the bar is raised by ``TEMPORAL_BAR_RAISE`` (to 0.90), because a
+   text model cannot know whether a particular day's event happened.
 
-2. **Otherwise the evidence decides.** Supporting vs contradicting strength
-   (match quality x source reliability, combined by noisy-or) gives the verdict
-   when one side clearly outweighs the other. Agreement with the model raises
-   the confidence a little; disagreement lowers it.
+3. **Otherwise weaker evidence decides**, when there is any and it is not split.
 
-3. **No usable evidence and a non-decisive model -> Unverified**, marked
-   "suspicious" when the model leans fake.
+4. **Otherwise Unverified**, marked "suspicious" when the model leans fake.
 
-Both cut-offs can be changed with the environment variables
+A disagreement between the model and the articles is always stated.
+
+Confidence is never adjusted. When the model decides, or a confident model and
+the evidence agree, it is the model's own calibrated confidence; when the
+evidence decides it is the strength of the winning side; when nothing decides it
+is 0.
+
+The model's cut-offs can be changed with the environment variables
 ``BANGLAVERIFY_DECISIVE_CONFIDENCE`` and ``BANGLAVERIFY_TEMPORAL_BAR_RAISE``.
 """
 
@@ -42,6 +48,7 @@ TEMPORAL_BAR_RAISE = float(os.environ.get("BANGLAVERIFY_TEMPORAL_BAR_RAISE", "0.
 TEMPORAL_SCOPES = ("DAY", "MONTH", "YEAR")
 EVIDENCE_PRESENT = 0.25         # evidence strength needed to count as evidence
 EVIDENCE_MARGIN = 0.15          # one side must outweigh the other by this much
+EVIDENCE_CLEAR = 0.50           # strength at which evidence decides before the model
 
 
 @dataclass
@@ -50,8 +57,6 @@ class PrecedenceDecision:
     confidence: float
     #: model | model+evidence | evidence | no_signal
     decided_by: str
-    overrode_fuzzy: bool = False
-    fuzzy_verdict: Optional[str] = None
     model_label: Optional[str] = None
     model_confidence: Optional[float] = None
     disagreement: Optional[str] = None
@@ -65,8 +70,6 @@ class PrecedenceDecision:
             "verdict": self.verdict,
             "confidence": round(self.confidence, 4),
             "decided_by": self.decided_by,
-            "overrode_fuzzy": self.overrode_fuzzy,
-            "fuzzy_verdict": self.fuzzy_verdict,
             "model_label": self.model_label,
             "model_confidence": self.model_confidence,
             "disagreement": self.disagreement,
@@ -89,7 +92,7 @@ def measure_evidence(evidence_items: Sequence[Dict[str, Any]], independent_sourc
     sup, con = [], []
     for item in evidence_items:
         stance = (item.get("stance") or "").upper()
-        if stance not in ("SUPPORTING", "CONTRADICTING"):
+        if stance not in ("SUPPORTING", "CONTRADICTING") or item.get("is_syndicated_copy"):
             continue
         score = float(item.get("support_score" if stance == "SUPPORTING" else "contradiction_score") or 0.0) / 100.0
         reliability = float(item.get("source_reliability") or 50.0) / 100.0
@@ -133,7 +136,6 @@ class ResultPrecedenceGate:
 
     def decide(
         self,
-        fuzzy_result: Dict[str, Any],
         evidence_items: Sequence[Dict[str, Any]],
         model_prediction=None,
         independent_sources: int = 0,
@@ -142,7 +144,6 @@ class ResultPrecedenceGate:
         temporal_profile = temporal_profile or {}
         scope = temporal_profile.get("timeline_scope", "GENERAL")
         time_anchored = scope in TEMPORAL_SCOPES
-        fuzzy_verdict = (fuzzy_result or {}).get("verdict")
 
         ev = measure_evidence(evidence_items, independent_sources)
         support, contra = ev["support_strength"], ev["contradiction_strength"]
@@ -152,6 +153,7 @@ class ResultPrecedenceGate:
             evidence_side = "REAL" if t_evidence > 0 else "FAKE"
         else:
             evidence_side = None          # no evidence, or it is split
+        evidence_clear = bool(evidence_side) and max(support, contra) >= EVIDENCE_CLEAR
 
         model = _model_reading(model_prediction)
         bar = min(0.99, MODEL_DECISIVE_CONFIDENCE + (TEMPORAL_BAR_RAISE if time_anchored else 0.0))
@@ -165,6 +167,7 @@ class ResultPrecedenceGate:
             "support_strength": support,
             "contradiction_strength": contra,
             "evidence_side": evidence_side,
+            "evidence_clear": evidence_clear,
         }
 
         rationale: List[str] = []
@@ -200,57 +203,56 @@ class ResultPrecedenceGate:
             )
             rationale_bn.append("দাবিতে নির্দিষ্ট সময়ের উল্লেখ আছে, তাই শুধু ওই সময়ে প্রকাশিত সংবাদ বিবেচনা করা হয়েছে।")
 
-        # -- 1. confident model decides ------------------------------------------
-        if model_decisive:
-            verdict = RumorVerdict.SUPPORTED.value if model["label"] == "REAL" else RumorVerdict.CONTRADICTED.value
-            confidence = model["confidence"]
-            decided_by = "model"
-            rationale.append(
-                f"The model's confidence is at or above {bar:.0%}, so the verdict follows the model; "
-                f"web evidence is the backup."
-            )
-            rationale_bn.append(f"মডেলের আস্থা {bar:.0%} বা তার বেশি, তাই রায় মডেলের ভিত্তিতে দেওয়া হয়েছে।")
-            if evidence_side and evidence_side != model["label"]:
-                disagreement = (
-                    "The retrieved articles point the other way; read them before relying on this result."
-                )
-                rationale_bn.append("তবে প্রাপ্ত সংবাদ বিপরীত দিক নির্দেশ করে; ফলাফলের ওপর নির্ভর করার আগে সংবাদগুলো দেখুন।")
-            elif evidence_side == model["label"]:
-                decided_by = "model+evidence"
-                confidence = min(0.99, confidence + 0.03)
-
-        # -- 2. otherwise evidence decides -----------------------------------------
-        elif evidence_side:
+        # -- 1. clear evidence decides ------------------------------------------------
+        # -- 2. without it, a confident model; 3. without that, weaker evidence -------
+        if evidence_side and (evidence_clear or not model_decisive):
             verdict = RumorVerdict.SUPPORTED.value if evidence_side == "REAL" else RumorVerdict.CONTRADICTED.value
-            confidence = 0.5 + 0.45 * min(1.0, abs(t_evidence))
+            confidence = support if evidence_side == "REAL" else contra
             if model and model["label"] == evidence_side:
                 decided_by = "model+evidence"
-                confidence += 0.05
+                if model_decisive:
+                    confidence = model["confidence"]
+                rationale.append("The articles and the model point the same way.")
+                rationale_bn.append("সংবাদ এবং মডেল একই দিক নির্দেশ করে।")
             else:
                 decided_by = "evidence"
+                rationale.append("The verdict follows the articles found.")
+                rationale_bn.append("রায় ওয়েবে পাওয়া সংবাদের ভিত্তিতে দেওয়া হয়েছে।")
                 if model:
-                    confidence -= 0.05
-                    disagreement = "BanglaVerify leaned the other way, but with low confidence; the evidence decided."
-            confidence = max(0.5, min(0.97, confidence))
-            rationale.append(
-                "The model was not confident enough to decide alone, so the verdict follows the web evidence."
-                if model else "BanglaVerify was unavailable; the verdict follows the web evidence."
-            )
-            rationale_bn.append("মডেল যথেষ্ট নিশ্চিত না হওয়ায় রায় ওয়েবের প্রমাণের ভিত্তিতে দেওয়া হয়েছে।")
+                    reads = "fake news" if model["label"] == "FAKE" else "genuine reporting"
+                    disagreement = (
+                        f"BanglaVerify reads the text as {reads} ({model['confidence']:.0%}), but the articles found "
+                        f"say otherwise. How a text reads cannot overrule what is reported."
+                    )
+                    rationale_bn.append("মডেল ভিন্ন দিক নির্দেশ করলেও সংবাদে যা জানা গেছে তা-ই প্রাধান্য পেয়েছে।")
 
-        # -- 3. nothing decisive -----------------------------------------------------
+        elif model_decisive:
+            verdict = RumorVerdict.SUPPORTED.value if model["label"] == "REAL" else RumorVerdict.CONTRADICTED.value
+            confidence = model["confidence"]
+            decided_by = "model+evidence" if evidence_side == model["label"] else "model"
+            rationale.append(
+                f"No clear evidence was found, and the model's confidence is at or above {bar:.0%}, so the verdict follows the model."
+            )
+            rationale_bn.append(f"স্পষ্ট প্রমাণ পাওয়া যায়নি এবং মডেলের আস্থা {bar:.0%} বা তার বেশি, তাই রায় মডেলের ভিত্তিতে দেওয়া হয়েছে।")
+            if evidence_side and evidence_side != model["label"]:
+                disagreement = "Weak evidence points the other way; read the articles before relying on this result."
+                rationale_bn.append("তবে দুর্বল কিছু প্রমাণ বিপরীত দিক নির্দেশ করে; সংবাদগুলো দেখে নিন।")
+            elif has_evidence and not evidence_side:
+                disagreement = "The retrieved articles are split between supporting and denying the claim."
+
+        # -- 4. nothing decisive -----------------------------------------------------
         elif model:
             verdict = (
                 RumorVerdict.UNVERIFIED_SUSPICIOUS.value if model["label"] == "FAKE"
                 else RumorVerdict.UNVERIFIED.value
             )
-            confidence = 0.3 + 0.3 * (model["confidence"] - 0.5) / 0.5
+            confidence = 0.0
             decided_by = "model"
             if has_evidence:
                 disagreement = "The retrieved articles are split between supporting and denying the claim."
         else:
             verdict = RumorVerdict.UNVERIFIED.value
-            confidence = 0.3
+            confidence = 0.0
             decided_by = "no_signal"
 
         if verdict.startswith("UNVERIFIED"):
@@ -261,8 +263,6 @@ class ResultPrecedenceGate:
             verdict=verdict,
             confidence=round(float(confidence), 4),
             decided_by=decided_by,
-            overrode_fuzzy=bool(fuzzy_verdict) and verdict != fuzzy_verdict,
-            fuzzy_verdict=fuzzy_verdict,
             model_label=model["label"] if model else None,
             model_confidence=model["confidence"] if model else None,
             disagreement=disagreement,

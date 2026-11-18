@@ -114,18 +114,17 @@ class RiskLevel(str, Enum):
 
 
 class ImageAssessment(str, Enum):
-    """Proposal, Module 3 "Result Categories"."""
+    """
+    Proposal, Module 3 "Result Categories", plus the two ImageAuth bands that
+    the proposal's list has no name for. A detector cannot prove a photo is
+    genuine, so its negative result is NO_AI_SIGNS. LIKELY_AUTHENTIC is kept
+    only because older scans were stored with it; nothing produces it now.
+    """
 
+    NO_AI_SIGNS = "NO_AI_SIGNS"
+    UNCERTAIN = "UNCERTAIN"
     LIKELY_AUTHENTIC = "LIKELY_AUTHENTIC"
     POSSIBLE_MANIPULATION = "POSSIBLE_MANIPULATION"
     LIKELY_AI_GENERATED = "LIKELY_AI_GENERATED"
     UNABLE_TO_ANALYZE = "UNABLE_TO_ANALYZE"
 
-
-class IndicatorSeverity(str, Enum):
-    """Severity recorded against each scam rule hit."""
-
-    LOW = "LOW"
-    MEDIUM = "MEDIUM"
-    HIGH = "HIGH"
-    CRITICAL = "CRITICAL"

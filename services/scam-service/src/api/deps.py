@@ -17,7 +17,9 @@ _required_bearer = HTTPBearer(auto_error=True)
 
 def _decode(token: str) -> Optional[Dict[str, Any]]:
     try:
-        return jwt.decode(token, settings.JWT_SECRET, algorithms=[settings.JWT_ALGORITHM])
+        payload = jwt.decode(token, settings.JWT_SECRET, algorithms=[settings.JWT_ALGORITHM])
+        # A refresh token is signed with the same key but is not a login.
+        return payload if payload.get("type") == "access" else None
     except jwt.PyJWTError:
         return None
 

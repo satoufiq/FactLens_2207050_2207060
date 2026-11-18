@@ -1,7 +1,6 @@
 import hashlib
 import logging
 from datetime import datetime, timezone, timedelta
-from typing import Tuple
 from sqlalchemy.orm import Session
 from fastapi import HTTPException, status
 from ..domain.models import User, UserProfile, RefreshToken

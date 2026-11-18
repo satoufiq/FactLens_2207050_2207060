@@ -11,7 +11,6 @@ pyjwt>=2.10.0
 # -- persistence
 sqlalchemy>=2.0.0
 psycopg2-binary>=2.9.9
-alembic>=1.13.0
 
 # -- async processing (proposal: Celery with Redis as broker and result backend)
 celery>=5.4.0
@@ -24,8 +23,6 @@ torch
 transformers>=4.56
 sentencepiece
 numpy>=1.26.0
-
-# -- (rule engine removed 2026-11-13; pyyaml no longer needed)
 
 # -- URL analysis
 requests>=2.31.0

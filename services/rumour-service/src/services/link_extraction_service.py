@@ -1,11 +1,11 @@
 import re
 import logging
-from typing import Optional, Dict, Any
-from urllib.parse import urlparse
+from typing import Dict, Any
 import requests
 from bs4 import BeautifulSoup
 import trafilatura
 
+from ..utils.page_text import decode_page
 from ..utils.url_validator import is_safe_url
 from ..utils.source_registry import evaluate_source_reliability
 
@@ -36,13 +36,6 @@ class LinkExtractionService:
         if clean.startswith("http://") or clean.startswith("https://"):
             return bool(self.URL_REGEX.match(clean))
         return False
-
-    def extract_url_from_text(self, text: str) -> Optional[str]:
-        """Finds the first URL in a mixed text input if present."""
-        if not text:
-            return None
-        match = self.URL_REGEX.search(text)
-        return match.group(0) if match else None
 
     def fetch_and_extract_article(self, url: str) -> Dict[str, Any]:
         """
@@ -87,7 +80,7 @@ class LinkExtractionService:
                     break
                 content_chunks.append(chunk)
 
-            html = b"".join(content_chunks).decode(resp.encoding or "utf-8", errors="ignore")
+            html = decode_page(b"".join(content_chunks), resp.headers.get("Content-Type"))
             soup = BeautifulSoup(html, "html.parser")
 
             # 2. Extract Headline / Title

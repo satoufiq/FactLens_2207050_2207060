@@ -179,6 +179,7 @@ class UrlAnalyzer:
 
         try:
             parsed = urlparse(url)
+            parsed.port  # raises ValueError on a malformed port
         except Exception as exc:  # noqa: BLE001
             result.error = f"The URL could not be parsed: {exc}"
             result.flags.append(

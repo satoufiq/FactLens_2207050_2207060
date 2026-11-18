@@ -36,9 +36,9 @@ def load_banglaverify() -> None:
     the evidence pipeline alone and are marked PARTIAL.
     """
     try:
-        from ..core.singletons import get_banglaverify
+        from ..providers.banglaverify_runtime import get_banglaverify_runtime
 
-        runtime = get_banglaverify()
+        runtime = get_banglaverify_runtime()
         if runtime.load(warm_up=True):
             logger.info(
                 "BanglaVerify %s ready (load %.1fs, warm-up %.0f ms)",

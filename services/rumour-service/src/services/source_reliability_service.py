@@ -1,45 +1,13 @@
-from typing import List, Dict, Any, Optional
+from typing import Any, Dict, List
+
 from rapidfuzz import fuzz
-from ..utils.source_registry import evaluate_source_reliability
-from ..strategies.reliability_strategies import ReliabilityStrategyResolver
+
 
 class SourceReliabilityService:
     """
-    Evaluates institutional authority, domain trustworthiness, and deduplicates
-    syndicated agency stories to prevent echo-chamber corroboration inflation.
-    Uses Strategy pattern via ReliabilityStrategyResolver to determine baseline credibility.
+    Finds syndicated copies, so one wire story is not counted several times.
+    The reliability score itself comes from utils/source_registry.py.
     """
-
-    def evaluate_source(
-        self,
-        url: str,
-        publisher: Optional[str] = None,
-        claim_context: Optional[Dict[str, Any]] = None
-    ) -> Dict[str, Any]:
-        info = evaluate_source_reliability(url, publisher)
-        domain = info.get("domain", "")
-
-        # Apply Strategy Pattern evaluation
-        strategy = ReliabilityStrategyResolver.resolve(domain)
-        strategy_eval = strategy.evaluate(domain, publisher)
-        info["strategy_tier"] = strategy_eval["tier"]
-        info["verification_status"] = strategy_eval["verification_status"]
-
-        base_score = info["source_reliability"]
-
-        # Authority context adjustment
-        if claim_context:
-            entities = [e.get("bn", "") for e in claim_context.get("entities", [])]
-            domain = info["domain"].lower()
-
-            # Education authority match
-            if any(e in ["বিশ্ববিদ্যালয়", "ইউজিসি", "শিক্ষা মন্ত্রণালয়"] for e in entities):
-                if any(k in domain for k in ["ugc.gov.bd", "moedu.gov.bd", "ac.bd", "edu.bd"]):
-                    base_score = min(100.0, base_score + 2.0)
-                    info["authority_context_match"] = True
-
-        info["adjusted_reliability"] = round(base_score, 1)
-        return info
 
     def cluster_and_deduplicate(self, evidence_items: List[Dict[str, Any]]) -> Dict[str, Any]:
         """

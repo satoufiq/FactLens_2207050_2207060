@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, UploadFile, File, status
+from fastapi import APIRouter, Depends, UploadFile, File
 from sqlalchemy.orm import Session
 from ...core.database import get_db
 from ...domain.models import User

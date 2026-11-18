@@ -15,7 +15,7 @@ runtime in the Scam Alert service:
 * never raises.
 
 It returns the shared `Prediction` type, so the Rumor Scanner's precedence
-gate, fuzzy engine and model_runs recording consume it unchanged.
+gate and model_runs recording consume it unchanged.
 """
 
 from __future__ import annotations

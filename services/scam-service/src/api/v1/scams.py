@@ -72,22 +72,11 @@ def create_scam_scan(
         source_format=req.source_format,
     )
 
-    if cached:
-        # Still a real scan row, settled instantly from the cache.
-        from factlens_common.scanflow import ScanOutcome
-
-        lifecycle.begin(scan.id)
-        outcome = ScanOutcome(
-            result=cached.get("result", "LOW_RISK"),
-            confidence=float(cached.get("confidence", 0.5)),
-            summary=cached.get("summary", ""),
-            summary_bn=cached.get("summary_bn", ""),
-            explanation=cached.get("explanation"),
-            # The cached detail carries the public ScamNet fields, so a cache
-            # hit answers with the same risk/class/probabilities as the original.
-            detail={**(cached.get("detail") or {}), "served_from_cache": True},
-        )
-        lifecycle.complete(scan.id, outcome)
+    # Still a real scan row, settled instantly: a hit copies the original
+    # scan's result, indicators, URL analyses and model runs, so it answers
+    # with the same risk/class/probabilities. If that scan was deleted, the
+    # message runs fully instead.
+    if cached and lifecycle.complete_from_cache(scan.id) is not None:
         return ScanAcceptedResponse(
             scan_id=scan.id,
             status=ScanStatus.COMPLETED.value,

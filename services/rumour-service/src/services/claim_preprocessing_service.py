@@ -1,59 +1,8 @@
-import re
-import unicodedata
-from typing import Dict, Any, List
 import datetime
+import re
+from typing import Any, Dict
+
 from ..utils.text_normalizer import normalize_bengali_text, detect_language
-
-# Known entities and authority terms in Bengali and English
-KNOWN_ENTITIES = [
-    # Authorities & Organizations
-    ("ইউজিসি", "UGC"),
-    ("বিশ্ববিদ্যালয় মঞ্জুরি কমিশন", "University Grants Commission"),
-    ("শিক্ষা মন্ত্রণালয়", "Ministry of Education"),
-    ("প্রাথমিক ও গণশিক্ষা মন্ত্রণালয়", "Ministry of Primary and Mass Education"),
-    ("ঢাকা বিশ্ববিদ্যালয়", "Dhaka University"),
-    ("বুয়েট", "BUET"),
-    ("জাতীয় বিশ্ববিদ্যালয়", "National University"),
-    ("স্বাস্থ্য অধিদপ্তর", "DGHS"),
-    ("পিআইডি", "PID"),
-    ("বাংলাদেশ ব্যাংক", "Bangladesh Bank"),
-    ("নির্বাচন কমিশন", "Election Commission"),
-    # General institutions
-    ("বিশ্ববিদ্যালয়", "University"),
-    ("স্কুল", "School"),
-    ("কলেজ", "College"),
-    ("মাদ্রাসা", "Madrasa"),
-    ("শিক্ষা প্রতিষ্ঠান", "Educational Institutions"),
-    ("বার্ন ইনস্টিটিউট", "Burn Institute"),
-    ("জাতীয় বার্ন ও প্লাস্টিক সার্জারি ইনস্টিটিউট", "National Burn & Plastic Surgery Institute"),
-    ("শেখ হাসিনা বার্ন ইনস্টিটিউট", "Sheikh Hasina Burn Institute"),
-    ("ঢাকা মেডিকেল", "Dhaka Medical College Hospital"),
-    ("ঢামেক", "DMCH"),
-    ("ফায়ার সার্ভিস", "Fire Service"),
-    ("ফায়ার সার্ভিস", "Fire Service"),
-    ("হাসপাতাল", "Hospital"),
-    ("পুলিশ", "Police"),
-    ("পরীক্ষা", "Exam"),
-    ("এইচএসসি", "HSC"),
-    ("এসএসসি", "SSC"),
-]
-
-# Action / Stance tokens
-ACTION_KEYWORDS = [
-    # Closures / Notices / Classes / Exams
-    "বন্ধ", "ছুটি", "স্থগিত", "বাতিল", "ঘোষণা", "বিজ্ঞপ্তি", "প্রজ্ঞাপন",
-    "চালু", "খোলা", "পুনরায়", "নিষেধাজ্ঞা", "অনুমোদন",
-    "ক্লাস", "পরীক্ষা", "ক্লাস-পরীক্ষা",
-    # Accidents / Disasters / Casualties / Hospitalization
-    "আগুন", "অগ্নিকাণ্ড", "অগ্নিকান্ড", "দগ্ধ", "আহত", "ভর্তি", "হাসপাতাল",
-    "মৃত্যু", "নিহত", "মৃত", "লাশ", "উদ্ধার", "বিস্ফোরণ", "দুর্ঘটনা", "আক্রান্ত",
-    # Law enforcement & Reporting actions
-    "গ্রেপ্তার", "আটক", "তদন্ত", "মামলা", "হামলা", "সংঘর্ষ",
-    # English equivalents
-    "closed", "holiday", "postponed", "cancelled", "circular", "notice", "shutdown",
-    "class", "classes", "exam", "exams",
-    "fire", "injured", "burnt", "burn", "admitted", "hospitalized", "dead", "died", "accident", "explosion"
-]
 
 # Granular Temporal Markers & Categories
 # The search is restricted to a period ONLY when the claim uses a relative time
@@ -113,8 +62,7 @@ YEAR_LEVEL_PATTERNS = [
 
 class ClaimPreprocessingService:
     """
-    Dedicated service for cleaning claims and extracting structured entities,
-    temporal anchors, and action keywords without altering semantic meaning.
+    Cleans a claim and finds its time reference, without altering its meaning.
     """
 
     def process_claim(self, claim_text: str) -> Dict[str, Any]:
@@ -197,31 +145,11 @@ class ClaimPreprocessingService:
             "current_year": current_year
         }
 
-        # 2. Extract Entities
-        matched_entities = []
-        for bn_name, en_name in KNOWN_ENTITIES:
-            if bn_name in normalized_text or (en_name.lower() in normalized_text.lower()):
-                matched_entities.append({"bn": bn_name, "en": en_name})
-
-        # 3. Extract Action / Event Keywords
-        matched_actions = []
-        for act in ACTION_KEYWORDS:
-            if act in normalized_text.lower():
-                matched_actions.append(act)
-
-        # 4. Extract Core Content Tokens (filtering basic stopwords)
-        stopwords_bn = {"এই", "সেই", "সব", "সকল", "একটি", "হবে", "আছে", "ছিল", "থাকবে", "করেছে", "করবে", "থেকে", "দিয়ে", "বা", "ও", "এবং"}
-        words = re.findall(r'[\u0980-\u09FFa-zA-Z0-9]+', normalized_text)
-        content_keywords = [w for w in words if len(w) > 2 and w.lower() not in stopwords_bn]
-
         return {
             "raw_text": raw_text,
             "normalized_text": normalized_text,
             "language": language,
-            "entities": matched_entities,
-            "actions": matched_actions,
             "temporal_expressions": temporal_profile["all_markers"],
             "temporal_profile": temporal_profile,
-            "keywords": content_keywords[:10],
             "claim_length": len(normalized_text)
         }

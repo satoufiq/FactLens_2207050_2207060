@@ -1,15 +1,10 @@
 import io
-import os
-from datetime import datetime, timezone
-from pathlib import Path
-from typing import Dict, Any, List
 
-from reportlab.lib.pagesizes import letter, A4
+from reportlab.lib.pagesizes import A4
 from reportlab.lib import colors
-from reportlab.lib.units import inch
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.platypus import (
-    SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, KeepTogether, HRFlowable
+    SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, HRFlowable
 )
 from reportlab.pdfgen import canvas
 from reportlab.pdfbase import pdfmetrics
@@ -47,7 +42,7 @@ class NumberedCanvas(canvas.Canvas):
         self.line(36, 40, A4[0] - 36, 40)
 
         # Footer text
-        footer_left = "FactLens Digital Evidence Infrastructure • Automated Cryptographic Audit Dossier"
+        footer_left = "FactLens scan report"
         footer_right = f"Page {self._pageNumber} of {page_count}"
         self.drawString(36, 28, footer_left)
         self.drawRightString(A4[0] - 36, 28, footer_right)
@@ -234,19 +229,20 @@ class PdfReportService:
         story.append(Spacer(1, 10))
 
         # =====================================================================
-        # 4. Multi-Signal Diagnostic Telemetry (BanglaBERT + Search + Fuzzy)
+        # 4. What decided the verdict (BanglaVerify + search + decision)
         # =====================================================================
-        story.append(Paragraph("MULTI-BRANCH FORENSIC DIAGNOSTICS", section_heading))
+        story.append(Paragraph("HOW THE VERDICT WAS REACHED", section_heading))
         
         bert_meta = scan.banglabert_metrics or {}
         search_meta = scan.evidence_summary or {}
-        fuzzy_meta = scan.fuzzy_scores or {}
+        decision = scan.precedence or {}
+        strength = decision.get("evidence_strength") or {}
 
         signals_data = [
             [
-                Paragraph("<b>Branch 1: BanglaVerify</b>", meta_label),
-                Paragraph("<b>Branch 2: Web Metasearch</b>", meta_label),
-                Paragraph("<b>Branch 3: Fuzzy Logic FIS</b>", meta_label)
+                Paragraph("<b>BanglaVerify</b>", meta_label),
+                Paragraph("<b>Web search</b>", meta_label),
+                Paragraph("<b>Decision</b>", meta_label)
             ],
             [
                 Paragraph(
@@ -275,9 +271,9 @@ class PdfReportService:
                     body_style
                 ),
                 Paragraph(
-                    f"Support Score: <b>{fuzzy_meta.get('support_score', 0)}%</b><br/>"
-                    f"Contradiction Score: <b>{fuzzy_meta.get('contradiction_score', 0)}%</b><br/>"
-                    f"Decision Margin: <b>{fuzzy_meta.get('decision_margin', 0)}%</b><br/>"
+                    f"Decided by: <b>{decision.get('decided_by', 'n/a')}</b><br/>"
+                    f"Support strength: <b>{strength.get('support_strength', 0):.0%}</b><br/>"
+                    f"Contradiction strength: <b>{strength.get('contradiction_strength', 0):.0%}</b><br/>"
                     f"Defuzzification: Centroid Mamdani",
                     body_style
                 )
@@ -367,9 +363,9 @@ class PdfReportService:
 
         # Disclaimer
         disclaimer_text = (
-            "<b>Disclaimer:</b> FactLens uses hybrid intelligence combining pre-trained transformer embeddings (BanglaBERT), "
-            "automated web metasearch, and fuzzy inference to verify statements. Authoritative government gazettes and ministry circulars "
-            "take precedence over statistical inference. This report is cryptographically bound to the audit record on the FactLens platform."
+            "<b>Disclaimer:</b> FactLens is an assistive tool, not an authority. BanglaVerify judges how a text is written; "
+            "when it is not confident, the news articles found at the time of the scan decide. Either can be wrong, so "
+            "consult the cited sources. Unverified does not mean false."
         )
         story.append(Paragraph(disclaimer_text, ParagraphStyle("Disc", parent=styles["Normal"], fontSize=7.5, leading=10, textColor=colors.HexColor("#64748B"))))
 

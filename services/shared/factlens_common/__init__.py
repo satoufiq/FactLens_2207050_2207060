@@ -8,7 +8,7 @@ Contents
 lifecycle   : ScanStatus / ScanType / Verdict vocabularies (proposal "Scan Lifecycle")
 schema      : the unified SQLAlchemy schema (proposal "Database Design")
 db          : engine + session factory with SQLite fallback
-providers   : BaseModelProvider contract, OnnxSession, ModelRegistry
+providers   : Prediction (what a model returns), ModelRegistry, OCR
 cache       : Redis input-hash verdict cache (proposal "scans.input_hash")
 ratelimit   : Redis per-user / per-IP limiter
 queue       : Celery application factory (proposal "Async processing")

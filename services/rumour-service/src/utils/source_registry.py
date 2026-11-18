@@ -181,16 +181,7 @@ def evaluate_source_reliability(url: str, publisher: Optional[str] = None) -> Di
                 "source_name": low_name
             }
 
-    # Generic fallback
-    if any(k in hostname for k in ["news", "tv", "times", "patrika", "daily", "barta", "protidin"]):
-        return {
-            "source_reliability": 70.0,
-            "tier": "SECONDARY_NEWS",
-            "domain": hostname,
-            "is_primary_official": False,
-            "source_name": publisher or hostname.removeprefix("www.")
-        }
-
+    # Unknown outlet. The word "news" in a hostname is not a credential.
     return {
         "source_reliability": 40.0,
         "tier": "UNVERIFIED_SOURCE",

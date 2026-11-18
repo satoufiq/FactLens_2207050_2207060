@@ -4,8 +4,7 @@ ScamNet-BN indicators: what each one means to the user, and how severe it is.
 The model reports which structural tags and keyword families it found in the
 normalized message (`prediction["indicators"]`). These are not verdicts -- an
 ordinary bank notice contains a phone number too -- so they are stored as
-scam_indicators rows and shown as reasons, but they never raise the risk level
-on their own. Only rule hits and URL analysis can raise the model's level.
+scam_indicators rows and shown as reasons, and never change the model's level.
 
 Severity: url, phone, code, finance and threat are HIGH; the rest MEDIUM.
 """
@@ -84,7 +83,7 @@ INDICATORS: Dict[str, IndicatorInfo] = {
     },
 }
 
-#: Weights on the same scale as the YAML rule engine, used only for ordering.
+#: Display order of the indicators; never part of the risk.
 SEVERITY_WEIGHT = {"HIGH": 30.0, "MEDIUM": 18.0}
 
 

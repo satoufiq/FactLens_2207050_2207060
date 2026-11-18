@@ -11,53 +11,14 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from src.core.config import settings
-from src.core.database import engine, Base, SessionLocal
-from src.domain.models import User, UserProfile
-from src.core.security import hash_password
+from src.core.database import database
 from src.api.routes import api_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Verify and create tables in factlens_identity_db
-    Base.metadata.create_all(bind=engine)
+    # Takes the shared schema lock: all services start together on one database.
+    database.create_all()
     print(f"[Identity Service] Tables verified for {settings.DATABASE_URL.split('@')[-1] if '@' in settings.DATABASE_URL else settings.DATABASE_URL}")
-
-    # Seed default analyst account if absent
-    db = SessionLocal()
-    try:
-        user = db.query(User).filter(User.email == "analyst@factlens.gov.bd").first()
-        if not user:
-            # bcrypt embeds its own salt and cost in the digest.
-            seeded_user = User(
-                name="Shahriar Abdullah",
-                email="analyst@factlens.gov.bd",
-                password_hash=hash_password("Password@123"),
-                salt="",
-                role="ROLE_ANALYST",
-                is_active=True
-            )
-            db.add(seeded_user)
-            db.flush()
-
-            profile = UserProfile(
-                user_id=seeded_user.id,
-                full_name="Shahriar Abdullah",
-                # Contact details are left for the user to fill in on the
-                # Profile page; the seed never invents them.
-                phone=None,
-                location=None,
-                bio=None,
-                organization=None,
-                preferences={"theme": "dark", "language": "en"}
-            )
-            db.add(profile)
-            db.commit()
-            print("[Identity Service] Default analyst profile seeded (analyst@factlens.gov.bd / Shahriar Abdullah).")
-    except Exception as e:
-        db.rollback()
-        print(f"[Identity Service] Seeding note: {e}")
-    finally:
-        db.close()
 
     yield
     print("[Identity Service] Shutting down.")

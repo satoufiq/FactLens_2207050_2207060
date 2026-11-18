@@ -1,6 +1,6 @@
 import json
 from abc import ABC, abstractmethod
-from typing import Any, Dict
+from typing import Any
 
 # Strategies receive a ScanReportView (services/report_view.py): the scan and
 # its result, evidence and model rows presented as one flat object.
@@ -49,7 +49,6 @@ class JsonReportStrategy(IReportStrategy):
 
     def generate(self, scan: RumourScan) -> bytes:
         model = scan.banglabert_metrics or {}
-        fuzzy = scan.fuzzy_scores or {}
         data = {
             "report_type": "FACTLENS_AUDIT_DOSSIER",
             "scan_id": scan.id,
@@ -61,8 +60,6 @@ class JsonReportStrategy(IReportStrategy):
             "summary_en": scan.summary,
             "summary_bn": scan.summary_bn,
             "banglaverify": model,
-            "fuzzy_support_score": fuzzy.get("support_score"),
-            "fuzzy_contradiction_score": fuzzy.get("contradiction_score"),
             "precedence": scan.precedence,
             "degraded_reason": scan.degraded_reason,
             "created_at": scan.created_at.isoformat() if scan.created_at else None,
