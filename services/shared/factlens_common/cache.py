@@ -33,14 +33,10 @@ TTL_BY_RESULT: Dict[str, int] = {
     # Absence of evidence is the most perishable verdict of all.
     "UNVERIFIED": 30 * 60,
     "UNVERIFIED_SUSPICIOUS": 30 * 60,
-    # Scam verdicts rest on rules and message text, not on breaking news.
+    # Scam verdicts rest on the message text, not on breaking news.
     "HIGH_RISK": 24 * 3600,
     "MEDIUM_RISK": 12 * 3600,
     "LOW_RISK": 12 * 3600,
-    # Image forensics on identical bytes is deterministic.
-    "LIKELY_AUTHENTIC": 24 * 3600,
-    "POSSIBLE_MANIPULATION": 24 * 3600,
-    "LIKELY_AI_GENERATED": 24 * 3600,
 }
 DEFAULT_TTL = 30 * 60
 
@@ -51,7 +47,7 @@ NON_CACHEABLE_STATUSES = {"PARTIAL", "FAILED", "TIMEOUT", "AWAITING_INPUT", "PEN
 class VerdictCache:
     """Thin Redis wrapper. Every method degrades to a no-op when Redis is down."""
 
-    def __init__(self, url: Optional[str] = None, namespace: str = "factlens:verdict") -> None:
+    def __init__(self, url: Optional[str] = None, namespace: str = "factlens:verdict:v2") -> None:
         self.url = url or REDIS_URL
         self.namespace = namespace
         self._client = None
@@ -129,15 +125,6 @@ class VerdictCache:
         except Exception as exc:  # noqa: BLE001
             logger.debug("Cache write failed: %s", exc)
             return False
-
-    def invalidate(self, scan_type: str, input_hash: str) -> None:
-        client = self.client
-        if client is None:
-            return
-        try:
-            client.delete(self._key(scan_type, input_hash))
-        except Exception:  # noqa: BLE001
-            pass
 
     def health(self) -> Dict[str, Any]:
         return {"backend": "redis", "url": self.url, "available": self.available}

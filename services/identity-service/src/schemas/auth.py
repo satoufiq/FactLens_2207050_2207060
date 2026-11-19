@@ -3,7 +3,13 @@ from typing import Optional
 from datetime import datetime
 
 class UserRegisterRequest(BaseModel):
-    email: str = Field(..., pattern=r'^[\w\.-]+@[\w\.-]+\.\w+$', description="User email address")
+    # Allows plus-addressing (name+tag@gmail.com) and stray spaces around the
+    # address; auth_service strips and lower-cases before storing.
+    email: str = Field(
+        ...,
+        pattern=r"^\s*[\w.+'-]+@[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}\s*$",
+        description="User email address",
+    )
     password: str = Field(..., min_length=6, description="Plain text password (hashed via PBKDF2-SHA256)")
     full_name: str = Field(..., min_length=2, description="User full display name")
     role: Optional[str] = Field("ROLE_ANALYST", description="Requested role (ROLE_ANALYST, ROLE_VERIFIER)")

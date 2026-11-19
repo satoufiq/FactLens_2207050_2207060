@@ -3,10 +3,8 @@ Admin routes.
 
 Proposal, "Application security": role-based access control on admin routes.
 
-The registry-reload endpoint exists so a newly exported model can be picked up
-without restarting the service: drop the ONNX file into models/, run
-register_model.py, then POST here. That is the operational half of "the models
-are replaceable".
+The registry-reload endpoint re-reads models/registry.json, so a corrected entry is
+picked up without a restart. New model weights need a restart.
 """
 
 from __future__ import annotations

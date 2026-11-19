@@ -1,7 +1,8 @@
 import os
-import re
 import logging
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from typing import List, Dict, Any, Optional
 from urllib.parse import urlparse, urlunparse, parse_qsl, urlencode
 
@@ -74,12 +75,8 @@ class WebSearchService:
         # Lazy import of DDGS
         ddgs_cls = None
         try:
-            try:
-                from ddgs import DDGS
-                ddgs_cls = DDGS
-            except ImportError:
-                from duckduckgo_search import DDGS
-                ddgs_cls = DDGS
+            from ddgs import DDGS
+            ddgs_cls = DDGS
         except Exception as imp_err:
             logger.warning(f"Could not initialize search client: {imp_err}")
             return {
@@ -91,7 +88,8 @@ class WebSearchService:
             }
 
         try:
-            ddgs = ddgs_cls(timeout=self.timeout)
+            # One client per kind: the news and web search of a query run side by side.
+            clients = {kind: ddgs_cls(timeout=self.timeout) for kind in ("news", "text")}
         except Exception as init_err:
             logger.warning(f"Failed to instantiate DDGS: {init_err}")
             return {
@@ -106,21 +104,25 @@ class WebSearchService:
         # never reported as "nothing exists". "No results found" is an answer,
         # not a failure.
         calls = {"ok": 0, "failed": 0, "last_error": None}
+        lock = threading.Lock()
 
         def run(kind: str, query: str, **kwargs):
             for attempt in range(2):
                 try:
-                    items = list(getattr(ddgs, kind)(query, **kwargs))
-                    calls["ok"] += 1
+                    items = list(getattr(clients[kind], kind)(query, **kwargs))
+                    with lock:
+                        calls["ok"] += 1
                     return items
                 except Exception as exc:  # noqa: BLE001
                     if "no results" in str(exc).lower():
-                        calls["ok"] += 1
+                        with lock:
+                            calls["ok"] += 1
                         return []
                     calls["last_error"] = f"{type(exc).__name__}: {exc}"
                     if attempt == 0:
                         time.sleep(1.5)
-            calls["failed"] += 1
+            with lock:
+                calls["failed"] += 1
             return []
 
         # Phase 1: Search with specified timelimit if requested
@@ -133,14 +135,14 @@ class WebSearchService:
                 continue
 
             executed_queries.append(q_clean)
-            raw_items = []
-
             # 1. Primary: News search, 2. Secondary: web (text) search
-            kwargs = {"max_results": self.max_per_query}
+            kwargs = {"max_results": self.max_per_query, "region": "bd-bn"}
             if timelimit:
                 kwargs["timelimit"] = timelimit
-            raw_items.extend(run("news", q_clean, **kwargs))
-            raw_items.extend(run("text", q_clean, **kwargs))
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                news = pool.submit(run, "news", q_clean, **kwargs)
+                text = pool.submit(run, "text", q_clean, **kwargs)
+                raw_items = news.result() + text.result()
 
             for item in raw_items:
                 raw_url = item.get("href") or item.get("url") or item.get("link")

@@ -36,6 +36,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import declarative_base, relationship
 
@@ -210,7 +211,7 @@ class ScanResult(Base):
     # Explanation layer output: the reasons shown to the user, never a bare label.
     explanation = Column(JSON, nullable=True)
     limitations = Column(JSON, nullable=True)
-    # Module-specific scoring detail (fuzzy scores, risk breakdown, forensics).
+    # Module-specific scoring detail (verdict gate, risk breakdown, forensics).
     detail = Column(JSON, nullable=True)
     # Which signals contributed and which were unavailable.
     signal_summary = Column(JSON, nullable=True)
@@ -368,6 +369,55 @@ class ModelRun(Base):
     scan = relationship("Scan", back_populates="model_runs")
 
 
+# ---------------------------------------------------------------------------
+# saved evidence -- a user's own library of evidence, signals and results
+# ---------------------------------------------------------------------------
+class EvidenceCollection(Base):
+    """A named folder of saved items, private to one user."""
+
+    __tablename__ = "evidence_collections"
+    __table_args__ = (UniqueConstraint("user_id", "name", name="uq_collection_user_name"),)
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    user_id = Column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name = Column(String(100), nullable=False)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+
+
+class SavedEvidence(Base):
+    """
+    One saved item. It is a snapshot: it keeps its text after the scan it came
+    from is deleted or the uploaded image is swept by the retention policy.
+    """
+
+    __tablename__ = "saved_evidence"
+    __table_args__ = (UniqueConstraint("user_id", "client_key", name="uq_saved_user_key"),)
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    user_id = Column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    #: The page's own id for the item (e.g. "ev-<scan id>"), so saving twice is a no-op.
+    client_key = Column(String(160), nullable=False)
+    #: Not a foreign key on purpose -- the saved copy outlives its scan.
+    scan_id = Column(String(64), nullable=True, index=True)
+    #: CLAIM_EVIDENCE | SCAM_SIGNAL | IMAGE_SIGNAL
+    item_type = Column(String(24), nullable=False, default="CLAIM_EVIDENCE")
+    title = Column(String(500), nullable=False)
+    title_bn = Column(String(500), nullable=True)
+    description = Column(Text, nullable=True)
+    description_bn = Column(Text, nullable=True)
+    relationship_label = Column("relationship", String(32), nullable=True)
+    source_name = Column(String(255), nullable=True)
+    source_type = Column(String(64), nullable=True)
+    url = Column(String(2048), nullable=True)
+    confidence = Column(Float, nullable=True)
+    collection = Column(String(100), nullable=True)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+
+
 __all__ = [
     "Base",
     "User",
@@ -381,6 +431,8 @@ __all__ = [
     "ImageAnalysis",
     "UrlAnalysis",
     "ModelRun",
+    "EvidenceCollection",
+    "SavedEvidence",
     "compute_input_hash",
     "generate_scan_id",
     "generate_uuid",

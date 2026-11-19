@@ -141,7 +141,6 @@ class RumourScanResponse(BaseModel):
 
     # Convenience views the frontend already renders.
     banglaverify: Optional[Dict[str, Any]] = None
-    fuzzy_scores: Optional[Dict[str, Any]] = None
     web_search: Optional[Dict[str, Any]] = None
     evidence_summary: Optional[Dict[str, Any]] = None
 

@@ -66,8 +66,8 @@ def record_raw_run(
     flush: bool = False,
 ) -> ModelRun:
     """
-    Write a model_runs row for a component that is not a BaseModelProvider --
-    the OCR engine, the embedding model, the NLI model. Their versions belong
+    Write a model_runs row for a component that does not return a Prediction
+    (ScamNet-BN, ImageAuth, the OCR engine). Their versions belong
     in the audit trail for the same reason the classifiers' do.
     """
     row = ModelRun(

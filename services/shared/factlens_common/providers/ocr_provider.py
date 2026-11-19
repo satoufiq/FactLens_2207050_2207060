@@ -101,9 +101,8 @@ class OCRProvider:
     """
     EasyOCR (bn+en) with a Tesseract fallback, behind one interface.
 
-    Mirrors the model-provider contract -- load(), is_available(), version() --
-    without inheriting BaseModelProvider, because OCR is a pretrained component
-    kept as-is and is deliberately not in the model registry.
+    load(), is_available() and version(), like the models. OCR is a pretrained
+    component kept as-is and is deliberately not in the model registry.
     """
 
     provider_name = "OCRProvider"
@@ -367,7 +366,31 @@ class OCRProvider:
         mean_confidence = sum(confidences) / len(confidences) if confidences else 0.0
         return " ".join(lines), mean_confidence, blocks
 
+    @staticmethod
+    def _easyocr_installed() -> bool:
+        import importlib.util  # noqa: PLC0415
+
+        return importlib.util.find_spec("easyocr") is not None
+
     def health(self) -> Dict[str, Any]:
+        # Before the first OCR request, report what is installed without
+        # loading it: the EasyOCR reader costs ~1.5 GB, and /health is polled.
+        if not self._load_attempted and self._easyocr_installed():
+            try:
+                from importlib.metadata import version as pkg_version  # noqa: PLC0415
+
+                ver = f"easyocr-{pkg_version('easyocr')}"
+            except Exception:  # noqa: BLE001
+                ver = "easyocr-unknown"
+            return {
+                "provider": self.provider_name,
+                "engine": "EasyOCR (bn + en)",
+                "version": ver,
+                "languages": self.languages,
+                "available": True,
+                "loaded": False,
+                "reason": None,
+            }
         available = self.is_available()
         return {
             "provider": self.provider_name,
@@ -375,6 +398,7 @@ class OCRProvider:
             "version": self.version(),
             "languages": self.languages,
             "available": available,
+            "loaded": self._reader is not None or self._engine == "tesseract",
             "reason": None if available else (self._load_error or "no engine"),
         }
 

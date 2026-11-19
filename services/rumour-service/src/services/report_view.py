@@ -128,14 +128,6 @@ class ScanReportView:
         }
 
     @property
-    def fuzzy_scores(self) -> Dict[str, Any]:
-        scores = dict(self._detail.get("fuzzy_scores") or {})
-        precedence = self._detail.get("precedence") or {}
-        scores["decided_by"] = precedence.get("decided_by")
-        scores["overrode_fuzzy"] = precedence.get("overrode_fuzzy")
-        return scores
-
-    @property
     def precedence(self) -> Dict[str, Any]:
         return self._detail.get("precedence") or {}
 

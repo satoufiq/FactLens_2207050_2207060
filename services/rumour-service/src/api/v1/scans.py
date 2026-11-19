@@ -12,7 +12,7 @@ import logging
 from typing import Any, Dict, List, Optional
 
 from factlens_common.lifecycle import ScanStatus, ScanType
-from factlens_common.scanflow import ScanLifecycle, ScanOutcome
+from factlens_common.scanflow import ScanLifecycle
 from factlens_common.schema import ModelRun, Scan, UrlAnalysis
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy.orm import Session
@@ -78,19 +78,9 @@ def create_rumour_scan(
         source_format=req.source_format,
     )
 
-    if cached:
-        lifecycle.begin(scan.id)
-        lifecycle.complete(
-            scan.id,
-            ScanOutcome(
-                result=cached.get("result", "UNVERIFIED"),
-                confidence=float(cached.get("confidence", 0.5)),
-                summary=cached.get("summary", ""),
-                summary_bn=cached.get("summary_bn", ""),
-                explanation=cached.get("explanation"),
-                detail={"served_from_cache": True},
-            ),
-        )
+    # A hit copies the original scan's result *and* its evidence, searches and
+    # model runs; if that scan was deleted the claim runs fully instead.
+    if cached and lifecycle.complete_from_cache(scan.id) is not None:
         return ScanAcceptedResponse(
             scan_id=scan.id,
             status=ScanStatus.COMPLETED.value,
@@ -181,7 +171,6 @@ def build_response(db: Session, scan: Scan) -> RumourScanResponse:
         signal_summary=result.signal_summary if result else None,
         degraded_reason=scan.degraded_reason,
         banglaverify=detail.get("banglaverify"),
-        fuzzy_scores=detail.get("fuzzy_scores"),
         web_search=detail.get("web_search"),
         evidence_summary={
             "supporting_sources": supporting,

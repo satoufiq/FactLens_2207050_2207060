@@ -5,15 +5,13 @@ Evaluates factual claims against retrieved evidence. Accepts typed claims,
 social-media text in Bengali, English, Banglish or mixed script, screenshots,
 news thumbnails and URLs.
 
-Combines the BanglaVerify classifier with an evidence pipeline, a Mamdani fuzzy
-inference system, and a precedence gate enforcing that evidence always outranks
-the model. While BanglaVerify's artifact is unregistered the module runs on the
-evidence pipeline alone and marks scans PARTIAL.
+BanglaVerify decides when it is confident; otherwise the retrieved evidence does.
 """
 
 from __future__ import annotations
 
 import logging
+import os
 import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -35,7 +33,7 @@ from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 from src.api.routes import api_router  # noqa: E402
 from src.core.config import settings  # noqa: E402
 from src.core.database import database  # noqa: E402
-from src.core.singletons import get_banglaverify  # noqa: E402
+from src.providers.banglaverify_runtime import get_banglaverify_runtime  # noqa: E402
 
 logging.basicConfig(
     level=logging.INFO,
@@ -68,8 +66,14 @@ async def lifespan(app: FastAPI):
     else:
         logger.info("BanglaVerify is loaded by the rumour worker; the API stays light.")
 
+    # EasyOCR holds ~1.5 GB once loaded, so by default it loads on the first
+    # OCR request (a few seconds) instead of at start-up. OCR_PRELOAD=true
+    # restores start-up loading on a machine with memory to spare.
     ocr = get_ocr_provider()
-    logger.info("OCR input layer: %s", ocr.engine_label())
+    if os.environ.get("OCR_PRELOAD", "false").lower() == "true":
+        logger.info("OCR input layer: %s", ocr.engine_label())
+    else:
+        logger.info("OCR input layer: %s (loads on first OCR request)", ocr.health()["engine"])
 
     yield
     logger.info("Rumor Scanner service shutting down.")
@@ -78,9 +82,8 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title=settings.PROJECT_NAME,
     description=(
-        "Claim verification: BanglaVerify classification, evidence retrieval and "
-        "stance analysis, Mamdani fuzzy inference, and an evidence-over-model "
-        "precedence gate."
+        "Claim verification: articles that clearly support or deny the claim decide; "
+        "without them BanglaVerify decides when it is confident."
     ),
     version=settings.VERSION,
     lifespan=lifespan,
@@ -103,7 +106,7 @@ def health():
     """Component-level health, including which signals are currently degraded."""
     from src.workers.tasks import celery_app
 
-    provider = get_banglaverify()
+    provider = get_banglaverify_runtime()
     model_health = provider.health()
     # Up when the process that runs scans has it: this one in eager mode,
     # otherwise the worker's published load report.

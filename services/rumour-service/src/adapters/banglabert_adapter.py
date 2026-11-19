@@ -12,14 +12,14 @@ from typing import Any, Dict
 
 from factlens_common.providers.base import Prediction
 
-from ..core.singletons import get_banglaverify
+from ..providers.banglaverify_runtime import get_banglaverify_runtime
 
 
 class BanglaVerifyAdapter:
     """Thin façade over the BanglaVerify runtime."""
 
     def __init__(self, runtime=None):
-        self._runtime = runtime or get_banglaverify()
+        self._runtime = runtime or get_banglaverify_runtime()
 
     @property
     def is_operational(self) -> bool:
@@ -48,7 +48,4 @@ class BanglaVerifyAdapter:
         return self._runtime.health()
 
 
-#: Previous name, kept so older imports keep resolving.
-BanglaBertAdapter = BanglaVerifyAdapter
-
-__all__ = ["BanglaVerifyAdapter", "BanglaBertAdapter"]
+__all__ = ["BanglaVerifyAdapter"]

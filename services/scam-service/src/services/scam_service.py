@@ -9,20 +9,16 @@ Scam Alert pipeline -- ScamNet-BN decides.
     5. URL analysis (information only)   }
     6. Assessment and explanation
 
-ScamNet-BN's risk is the result. The YAML rule engine that used to sit beside
-it was removed (2026-11-13): on BanglaPhish-2026 its override caught no extra
-scam and raised 34 genuine bKash/Nagad notices to Medium.
+ScamNet-BN's risk is the result. There are no rules: nothing raises or lowers
+it, and nothing answers in its place.
 
 When the model cannot answer
 ----------------------------
-There is no backup verdict. If ScamNet-BN is not loaded, still busy with an
-earlier message, times out or raises, the scan ends without a risk level:
+    model timed out            -> TIMEOUT  (retryable)
+    unavailable, busy or error -> FAILED   with "Unable to analyze" and a reason
 
-    model timed out       -> TIMEOUT  (retryable)
-    unavailable / busy /  -> FAILED   with "Unable to analyze" and a reason
-    error
-
-It is never shown as Low risk, and never becomes a server error.
+A scan without a model verdict is never shown as Low risk, and never becomes a
+server error.
 
 How the timeout is made real
 ----------------------------
@@ -42,6 +38,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
 
+import tldextract
 from factlens_common.lifecycle import RiskLevel
 from factlens_common.modelruns import record_raw_run
 from factlens_common.scanflow import ScanOutcome
@@ -74,8 +71,21 @@ URL_IN_TEXT = re.compile(
     re.IGNORECASE,
 )
 
-#: Bare words that look like domains but are ordinary text.
-_URL_FALSE_POSITIVES = {"e.g", "i.e", "vs.", "etc."}
+#: Public-suffix lookup from the list bundled with tldextract; no network, no cache.
+_SUFFIXES = tldextract.TLDExtract(suffix_list_urls=(), cache_dir=None)
+
+
+def _is_bare_domain(candidate: str) -> bool:
+    """
+    Whether text without http:// or www. really is a web address.
+
+    It must end in a real public suffix. Without this, amounts ("2,450.50"),
+    dates ("14.11.2026") and a missing space ("successful.Fee") were reported to
+    the user as suspicious links and looked up on the network.
+    """
+    parts = _SUFFIXES(candidate)
+    return bool(parts.domain and parts.suffix)
+
 
 #: What the user is told when the model gave no verdict, by reason.
 NO_VERDICT_MESSAGES = {
@@ -152,10 +162,10 @@ def extract_urls(text: str) -> List[str]:
     found: List[str] = []
     for match in URL_IN_TEXT.finditer(text):
         candidate = match.group(0).rstrip(".,;:)]}>।")
-        if candidate.lower() in _URL_FALSE_POSITIVES:
-            continue
-        if "." not in candidate:
-            continue
+        if not candidate.lower().startswith(("http://", "https://", "www.")):
+            is_email = text[match.start() - 1:match.start()] == "@" or text[match.end():match.end() + 1] == "@"
+            if is_email or not _is_bare_domain(candidate):
+                continue
         if candidate.lower() not in (u.lower() for u in found):
             found.append(candidate)
     return found[:5]

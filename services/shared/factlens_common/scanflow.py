@@ -173,6 +173,83 @@ class ScanLifecycle:
             logger.info("[cache] hit for %s %s", type_value, digest[:12])
         return hit
 
+    def complete_from_cache(self, scan_id: str) -> Optional[Scan]:
+        """
+        Settle a just-accepted scan from the latest COMPLETED scan with the
+        same input: its result row and every child row (evidence, search
+        queries, indicators, URL analyses, model runs) are copied, so the
+        result page shows the same evidence and model card as the original.
+
+        Returns None, leaving the scan PENDING, when that source scan no
+        longer exists (e.g. its owner deleted it); the caller then runs the
+        full pipeline instead of serving a verdict with nothing behind it.
+        """
+        from .schema import (  # noqa: PLC0415
+            Evidence,
+            ImageAnalysis,
+            ModelRun,
+            ScamIndicator,
+            SearchQueryRecord,
+            UrlAnalysis,
+        )
+
+        scan = self._get(scan_id)
+        if not scan.input_hash:
+            return None
+        source = (
+            self.db.query(Scan)
+            .filter(
+                Scan.type == scan.type,
+                Scan.input_hash == scan.input_hash,
+                Scan.status == ScanStatus.COMPLETED.value,
+                Scan.id != scan.id,
+            )
+            .order_by(Scan.completed_at.desc())
+            .first()
+        )
+        source_result = (
+            self.db.query(ScanResult).filter(ScanResult.scan_id == source.id).one_or_none()
+            if source is not None
+            else None
+        )
+        if source_result is None:
+            logger.info("[%s] cache hit but the source scan is gone; running fully", scan_id)
+            return None
+
+        def clone(row: Any, **overrides: Any) -> Any:
+            cols = {
+                attr.key: getattr(row, attr.key)
+                for attr in row.__mapper__.column_attrs
+                if attr.key not in ("id", "scan_id", "created_at")
+            }
+            cols.update(overrides)
+            return type(row)(scan_id=scan.id, **cols)
+
+        self.begin(scan_id)
+        scan.normalized_text = scan.normalized_text or source.normalized_text
+        scan.language = scan.language or source.language
+        for model in (Evidence, SearchQueryRecord, ScamIndicator, UrlAnalysis, ImageAnalysis, ModelRun):
+            for row in self.db.query(model).filter(model.scan_id == source.id).all():
+                self.db.add(clone(row))
+
+        outcome = ScanOutcome(
+            result=source_result.result,
+            confidence=float(source_result.confidence),
+            summary=source_result.summary or "",
+            summary_bn=source_result.summary_bn or "",
+            explanation=source_result.explanation,
+            limitations=source_result.limitations,
+            detail={
+                **(source_result.detail or {}),
+                "served_from_cache": True,
+                "cached_from_scan": source.id,
+            },
+            signal_summary=source_result.signal_summary,
+        )
+        done = self._finalize(scan, ScanStatus.COMPLETED, outcome, None)
+        logger.info("[%s] COMPLETED from cache (copy of %s)", scan_id, source.id)
+        return done
+
     # -- worker side -------------------------------------------------------
 
     def _get(self, scan_id: str) -> Scan:

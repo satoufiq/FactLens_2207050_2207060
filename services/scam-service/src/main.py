@@ -9,8 +9,7 @@ these, and suspicious URLs.
 ScamNet-BN alone decides the risk. URL analysis is shown as information about
 each link and does not change it. When the model cannot answer (not loaded,
 busy, timed out, failed) the scan ends FAILED or TIMEOUT with "Unable to
-analyze" -- there is no rule-based backup verdict (rule engine removed
-2026-11-13).
+analyze" -- there is no rule-based backup verdict.
 """
 
 from __future__ import annotations
@@ -121,7 +120,12 @@ def health():
     if celery_app.conf.get("task_always_eager"):
         model_up = model_health["loaded_in_this_process"]
     else:
-        model_up = bool((model_health.get("worker_status") or {}).get("available"))
+        worker = model_health.get("worker_status") or {}
+        model_up = bool(worker.get("available"))
+        # The API process never loads the model in async mode; report the
+        # version the worker actually serves instead of "unloaded".
+        if worker.get("version"):
+            model_health["version"] = worker["version"]
     if not model_up:
         degraded.append("scamnet-bn")
 

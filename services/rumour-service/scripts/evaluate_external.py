@@ -25,7 +25,7 @@ import json
 import math
 import sys
 import time
-from collections import OrderedDict, defaultdict
+from collections import OrderedDict
 from pathlib import Path
 
 SERVICE_ROOT = Path(__file__).resolve().parents[1]

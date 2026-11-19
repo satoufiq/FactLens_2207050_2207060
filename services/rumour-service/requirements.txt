@@ -11,7 +11,6 @@ pyjwt>=2.10.0
 # -- persistence
 sqlalchemy>=2.0.0
 psycopg2-binary>=2.9.9
-alembic>=1.13.0
 
 # -- async processing (proposal: Celery with Redis as broker and result backend)
 celery>=5.4.0
@@ -24,17 +23,12 @@ redis>=5.0.0
 torch
 transformers>=4.40.0
 numpy>=1.26.0
-scipy>=1.11.0
 # The training notebook cleans every text with the csebuetnlp normalizer; the
 # model refuses to load without it, because un-normalized text shifts scores.
 normalizer @ https://github.com/csebuetnlp/normalizer/archive/refs/heads/main.zip
 
-# -- fuzzy inference (Mamdani FIS, centroid defuzzification)
-scikit-fuzzy>=0.5.0
-
 # -- evidence pipeline
 ddgs>=9.0.0
-duckduckgo-search>=8.0.0
 requests>=2.31.0
 trafilatura>=2.0.0
 beautifulsoup4>=4.12.0
@@ -48,6 +42,10 @@ tldextract>=5.0.0
 easyocr>=1.7.1
 pytesseract>=0.3.10
 pillow>=10.0.0
+
+# -- tests
+pytest>=8.0.0
+httpx2>=2.0.0
 
 # -- PDF dossier
 reportlab>=4.0.0

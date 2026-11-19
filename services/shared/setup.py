@@ -14,7 +14,6 @@ setup(
     extras_require={
         # Installed per-service by the service's own requirements.txt.
         "queue": ["celery>=5.4.0", "redis>=5.0.0"],
-        "onnx": ["onnxruntime>=1.18.0"],
         "ocr": ["easyocr>=1.7.1", "pytesseract>=0.3.10"],
         "auth": ["bcrypt>=4.1.0"],
     },

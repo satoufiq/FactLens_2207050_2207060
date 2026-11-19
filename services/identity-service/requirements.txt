@@ -11,7 +11,6 @@ pyjwt>=2.10.0
 # -- persistence
 sqlalchemy>=2.0.0
 psycopg2-binary>=2.9.9
-alembic>=1.13.0
 
 # -- password hashing (proposal: passwords hashed with bcrypt)
 bcrypt>=4.1.0

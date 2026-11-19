@@ -10,12 +10,7 @@ database = Database(
     service_name="identity-service",
 )
 
-# Retained so existing imports keep resolving.
-engine = database.engine
 SessionLocal = database.SessionLocal
-Base = __import__(
-    "factlens_common.schema", fromlist=["Base"]
-).Base
 
 
 def get_db():
