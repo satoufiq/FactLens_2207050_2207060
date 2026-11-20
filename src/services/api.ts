@@ -54,11 +54,6 @@ export function isTerminal(status: string): boolean {
   return TERMINAL_STATUSES.includes(status as ScanStatus);
 }
 
-/** COMPLETED and PARTIAL both carry a usable verdict. */
-export function hasVerdict(status: string): boolean {
-  return status === 'COMPLETED' || status === 'PARTIAL';
-}
-
 /** One component that was unavailable, with copy written for the user. */
 export interface DegradationEntry {
   component: string;
@@ -148,6 +143,11 @@ function authToken(): string | null {
   );
 }
 
+/** True when a bearer token is stored, i.e. backend lists are per-user. */
+export function isSignedIn(): boolean {
+  return Boolean(authToken());
+}
+
 function authHeaders(extra: Record<string, string> = {}): Record<string, string> {
   const token = authToken();
   return token ? { ...extra, Authorization: `Bearer ${token}` } : extra;
@@ -172,6 +172,29 @@ export class ApiError extends Error {
     this.status = status;
     this.detail = detail;
   }
+}
+
+/**
+ * FastAPI sends `detail` as a string for HTTPException but as a list of
+ * `{loc, msg}` objects for a 422 validation error. Pages render `detail`
+ * directly, and React cannot render a list of objects, so flatten it here.
+ */
+export function errorDetailText(detail: unknown): string | null {
+  if (detail == null) return null;
+  if (typeof detail === 'string') return detail;
+  if (Array.isArray(detail)) {
+    const parts = detail.map((item) => {
+      if (item && typeof item === 'object' && 'msg' in item) {
+        const msg = String((item as { msg: unknown }).msg).replace(/^Value error, /, '');
+        const loc = (item as { loc?: unknown[] }).loc;
+        const field = Array.isArray(loc) ? loc.filter((p) => p !== 'body').join('.') : '';
+        return field ? `${field}: ${msg}` : msg;
+      }
+      return String(item);
+    });
+    return parts.join(' ');
+  }
+  return JSON.stringify(detail);
 }
 
 async function request<T>(
@@ -201,7 +224,7 @@ async function request<T>(
         let detail = `Request failed (${response.status}).`;
         try {
           const body = await response.json();
-          detail = body?.detail ?? detail;
+          detail = errorDetailText(body?.detail) ?? detail;
         } catch {
           /* non-JSON error body */
         }
@@ -237,7 +260,7 @@ export interface PollOptions {
  * Poll a scan until it reaches a terminal status.
  *
  * The interval backs off from 700 ms to 3 s: early polls catch the fast cases
- * (a cache hit, a rules-only scam scan) without making a 100-second rumor scan
+ * (a cache hit) without making a 100-second rumor scan
  * hammer the API.
  */
 async function pollScan<T extends { status: string }>(
@@ -332,24 +355,6 @@ export async function checkBackendHealth(): Promise<
   const health = await checkServiceHealth('rumour');
   if (!health) return null;
   return { ...health, model_loaded: Boolean(health.model?.available) };
-}
-
-export interface SystemHealth {
-  identity: ServiceHealth | null;
-  rumour: ServiceHealth | null;
-  scam: ServiceHealth | null;
-  image: ServiceHealth | null;
-}
-
-/** All four services at once, for the system status panel. */
-export async function checkSystemHealth(): Promise<SystemHealth> {
-  const [identity, rumour, scam, image] = await Promise.all([
-    checkServiceHealth('identity'),
-    checkServiceHealth('rumour'),
-    checkServiceHealth('scam'),
-    checkServiceHealth('image'),
-  ]);
-  return { identity, rumour, scam, image };
 }
 
 // ---------------------------------------------------------------------------
@@ -447,24 +452,13 @@ export interface BanglaVerifyDetails {
 export interface PrecedenceDetails {
   verdict: string;
   confidence: number;
-  /** evidence | fuzzy_inference | model_prior | no_signal */
+  /** model | model+evidence | evidence | no_signal */
   decided_by: string;
-  overrode_fuzzy: boolean;
-  fuzzy_verdict?: string | null;
+  weights?: { model_decisive_bar?: number } | null;
   model_label?: string | null;
   disagreement?: string | null;
   rationale: string[];
   evidence_strength: Record<string, number>;
-}
-
-export interface FuzzyScores {
-  support_score: number;
-  contradiction_score: number;
-  decision_margin: number;
-  fuzzy_verdict?: string;
-  engine?: string;
-  decided_by?: string;
-  overrode_fuzzy?: boolean;
 }
 
 export interface RumorExplanation {
@@ -518,7 +512,6 @@ export interface ClaimVerifyResponse {
   degraded_reason?: DegradationEntry[] | null;
 
   banglaverify?: BanglaVerifyDetails | null;
-  fuzzy_scores?: FuzzyScores | null;
   web_search?: {
     performed: boolean;
     queries_executed: string[];
@@ -581,31 +574,6 @@ export async function pollRumorScan(
   );
 }
 
-/**
- * Submit a claim and wait for the verdict.
- *
- * Returns null only when the backend is unreachable. A PARTIAL result is a
- * success: check `is_degraded` and show `degraded_reason` beside the verdict.
- */
-export async function verifyClaimApi(
-  claimText: string,
-  options: PollOptions & { inputUrl?: string; sourceFormat?: 'TEXT' | 'IMAGE' | 'URL' } = {},
-): Promise<ClaimVerifyResponse | null> {
-  try {
-    const accepted = await createRumorScan({
-      claim: claimText,
-      input_url: options.inputUrl,
-      source_format: options.sourceFormat ?? 'TEXT',
-      ocr_confirmed: options.sourceFormat === 'IMAGE',
-    });
-    return await pollRumorScan(accepted.scan_id, options);
-  } catch (error) {
-    if (error instanceof ApiError) throw error;
-    console.warn('[FactLens API] rumor scan failed:', error);
-    return null;
-  }
-}
-
 export interface BackendScanListItem {
   id: string;
   scan_id: string;
@@ -618,13 +586,14 @@ export interface BackendScanListItem {
   created_at: string;
 }
 
-export async function listScansApi(): Promise<BackendScanListItem[]> {
+/** The caller's rumour scans, newest first; null when the service is unreachable. */
+export async function listScansApi(limit = 100): Promise<BackendScanListItem[] | null> {
   try {
-    return await request<BackendScanListItem[]>('rumour', '/api/v1/rumours/scans', {
+    return await request<BackendScanListItem[]>('rumour', `/api/v1/rumours/scans?limit=${limit}`, {
       headers: authHeaders(),
     });
   } catch {
-    return [];
+    return null;
   }
 }
 
@@ -695,12 +664,12 @@ export interface ScamScanResponse {
   /** What to show: "High Risk", "Medium Risk", "Low Risk" or "Promotional message". */
   risk_label?: string | null;
   risk_level?: RiskLevel | null;
-  /** With the model: its scam probability x 100. Without it: the rules + URL score. */
+  /** The model's scam probability x 100; null without a model answer. */
   risk_score?: number | null;
   confidence?: number | null;
   confidence_display?: string | null;
 
-  // -- ScamNet-BN (null / empty on a PARTIAL scan where the model did not run)
+  // -- ScamNet-BN (null / empty when the model gave no answer)
   class?: ScamNetClass | null;
   probabilities?: Record<ScamNetClass, number> | null;
   /** Model indicator codes: url, phone, money, code, account, email, urgent, finance, reward, action, threat, job. */
@@ -715,7 +684,7 @@ export interface ScamScanResponse {
   signal_summary?: Record<string, any> | null;
   degraded_reason?: DegradationEntry[] | null;
 
-  /** Every stored indicator row: YAML rule hits and model indicators. */
+  /** Every stored indicator row: the model's signals. */
   indicator_details: ScamIndicator[];
   url_analyses: UrlAnalysisRecord[];
   model_runs: ModelRunRecord[];
@@ -759,26 +728,6 @@ export async function pollScamScan(
   return pollScan<ScamScanResponse>('scam', `/api/v1/scams/scans/${scanId}`, options);
 }
 
-/** Submit a message and wait for the risk assessment. */
-export async function analyzeScamApi(
-  message: string,
-  options: PollOptions & { inputUrl?: string; sourceFormat?: 'TEXT' | 'IMAGE' | 'URL' } = {},
-): Promise<ScamScanResponse | null> {
-  try {
-    const accepted = await createScamScan({
-      message,
-      input_url: options.inputUrl,
-      source_format: options.sourceFormat ?? 'TEXT',
-      ocr_confirmed: options.sourceFormat === 'IMAGE',
-    });
-    return await pollScamScan(accepted.scan_id, options);
-  } catch (error) {
-    if (error instanceof ApiError) throw error;
-    console.warn('[FactLens API] scam scan failed:', error);
-    return null;
-  }
-}
-
 export interface ScamScanListItem {
   scan_id: string;
   status: ScanStatus;
@@ -791,13 +740,14 @@ export interface ScamScanListItem {
   created_at: string;
 }
 
-export async function listScamScansApi(): Promise<ScamScanListItem[]> {
+/** The caller's scam scans, newest first; null when the service is unreachable. */
+export async function listScamScansApi(limit = 100): Promise<ScamScanListItem[] | null> {
   try {
-    return await request<ScamScanListItem[]>('scam', '/api/v1/scams/scans', {
+    return await request<ScamScanListItem[]>('scam', `/api/v1/scams/scans?limit=${limit}`, {
       headers: authHeaders(),
     });
   } catch {
-    return [];
+    return null;
   }
 }
 
@@ -818,6 +768,8 @@ export async function deleteScamScan(scanId: string): Promise<boolean> {
 // ---------------------------------------------------------------------------
 
 export type ImageAssessment =
+  | 'NO_AI_SIGNS'
+  | 'UNCERTAIN'
   | 'LIKELY_AUTHENTIC'
   | 'POSSIBLE_MANIPULATION'
   | 'LIKELY_AI_GENERATED'
@@ -826,7 +778,8 @@ export type ImageAssessment =
 export interface ForensicSignal {
   source: string;
   code: string;
-  points_to: 'synthetic' | 'authentic' | 'neutral';
+  /** 'authentic' only on scans made before ImageAuth. */
+  points_to: 'synthetic' | 'camera' | 'authentic' | 'neutral';
   weight: number;
   text: string;
   text_bn?: string | null;
@@ -839,6 +792,14 @@ export interface ImageExplanation {
   summary: string;
   findings: ForensicSignal[];
   model_note?: string | null;
+  summary_bn?: string;
+  /** Why this result is less reliable (small or heavily compressed image). */
+  reliability_notes?: { code: string; text: string; text_bn: string }[];
+  /** Set when the file's metadata names a generator but the model disagrees. */
+  metadata_note?: string | null;
+  metadata_note_bn?: string | null;
+  about?: string;
+  about_bn?: string;
   /** Shown with every result: AI-image detection is an unsolved problem. */
   standing_caveat: string;
   standing_caveat_bn: string;
@@ -870,6 +831,12 @@ export interface ImageScanResponse {
   is_degraded: boolean;
 
   assessment?: ImageAssessment | null;
+  /** ImageAuth's answer; null when it gave none (status PARTIAL). */
+  band?: 'Likely AI' | 'Uncertain' | 'Likely real' | null;
+  /** 0..1, shown as "AI likelihood". */
+  p_ai?: number | null;
+  warnings?: string[];
+  model_version?: string | null;
   score?: number | null;
   confidence?: number | null;
   confidence_display?: string | null;
@@ -916,21 +883,6 @@ export async function pollImageScan(
   return pollScan<ImageScanResponse>('image', `/api/v1/images/scans/${scanId}`, options);
 }
 
-/** Upload an image and wait for the forensic assessment. */
-export async function analyzeImageApi(
-  file: File,
-  options: PollOptions & { note?: string } = {},
-): Promise<ImageScanResponse | null> {
-  try {
-    const accepted = await createImageScan(file, options.note);
-    return await pollImageScan(accepted.scan_id, options);
-  } catch (error) {
-    if (error instanceof ApiError) throw error;
-    console.warn('[FactLens API] image scan failed:', error);
-    return null;
-  }
-}
-
 export interface ImageScanListItem {
   scan_id: string;
   status: ScanStatus;
@@ -940,13 +892,14 @@ export interface ImageScanListItem {
   created_at: string;
 }
 
-export async function listImageScansApi(): Promise<ImageScanListItem[]> {
+/** The caller's image scans, newest first; null when the service is unreachable. */
+export async function listImageScansApi(limit = 100): Promise<ImageScanListItem[] | null> {
   try {
-    return await request<ImageScanListItem[]>('image', '/api/v1/images/scans', {
+    return await request<ImageScanListItem[]>('image', `/api/v1/images/scans?limit=${limit}`, {
       headers: authHeaders(),
     });
   } catch {
-    return [];
+    return null;
   }
 }
 
@@ -994,6 +947,111 @@ export interface UpdateProfilePayload {
   preferences?: Record<string, any>;
 }
 
+// ---------------------------------------------------------------------------
+// Saved evidence (Identity service, per user)
+// ---------------------------------------------------------------------------
+
+export type SavedItemType = 'CLAIM_EVIDENCE' | 'SCAM_SIGNAL' | 'IMAGE_SIGNAL';
+
+export interface SavedEvidencePayload {
+  client_key: string;
+  scan_id?: string | null;
+  item_type: SavedItemType;
+  title: string;
+  title_bn?: string | null;
+  description?: string | null;
+  description_bn?: string | null;
+  relationship?: string | null;
+  source_name?: string | null;
+  source_type?: string | null;
+  url?: string | null;
+  confidence?: number | null;
+  collection?: string | null;
+}
+
+export interface SavedEvidenceDto extends SavedEvidencePayload {
+  id: string;
+  created_at: string;
+}
+
+export interface EvidenceCollectionDto {
+  id: string;
+  name: string;
+  count: number;
+  created_at: string;
+}
+
+/** null when the identity service is unreachable or the user is signed out. */
+export async function listSavedEvidenceApi(): Promise<SavedEvidenceDto[] | null> {
+  try {
+    return await request<SavedEvidenceDto[]>('identity', '/api/v1/profile/me/evidence', {
+      headers: authHeaders(),
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function saveEvidenceApi(payload: SavedEvidencePayload): Promise<SavedEvidenceDto | null> {
+  try {
+    return await request<SavedEvidenceDto>('identity', '/api/v1/profile/me/evidence', {
+      method: 'POST',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(payload),
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function moveSavedEvidenceApi(key: string, collection: string | null): Promise<boolean> {
+  try {
+    await request('identity', `/api/v1/profile/me/evidence/${encodeURIComponent(key)}`, {
+      method: 'PATCH',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ collection }),
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** True when the server removed it, or it was not there to begin with. */
+export async function deleteSavedEvidenceApi(key: string): Promise<boolean> {
+  try {
+    await request('identity', `/api/v1/profile/me/evidence/${encodeURIComponent(key)}`, {
+      method: 'DELETE',
+      headers: authHeaders(),
+    });
+    return true;
+  } catch (error) {
+    return error instanceof ApiError && error.status === 404;
+  }
+}
+
+export async function listCollectionsApi(): Promise<EvidenceCollectionDto[] | null> {
+  try {
+    return await request<EvidenceCollectionDto[]>('identity', '/api/v1/profile/me/collections', {
+      headers: authHeaders(),
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function createCollectionApi(name: string): Promise<EvidenceCollectionDto | null> {
+  try {
+    return await request<EvidenceCollectionDto>('identity', '/api/v1/profile/me/collections', {
+      method: 'POST',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ name }),
+    });
+  } catch {
+    return null;
+  }
+}
+
 export async function getProfileApi(): Promise<UserProfileResponse | null> {
   try {
     return await request<UserProfileResponse>('identity', '/api/v1/profile/me', {
@@ -1020,7 +1078,8 @@ export async function updateProfileApi(
 
 export async function uploadAvatarApi(file: File): Promise<{ avatar_url: string } | null> {
   const form = new FormData();
-  form.append('file', file);
+  // Must match the identity service's `avatar: UploadFile` parameter.
+  form.append('avatar', file);
   try {
     return await request<{ avatar_url: string }>(
       'identity',
@@ -1030,18 +1089,6 @@ export async function uploadAvatarApi(file: File): Promise<{ avatar_url: string 
     );
   } catch {
     return null;
-  }
-}
-
-export async function removeAvatarApi(): Promise<boolean> {
-  try {
-    await request('identity', '/api/v1/profile/me/avatar', {
-      method: 'DELETE',
-      headers: authHeaders(),
-    });
-    return true;
-  } catch {
-    return false;
   }
 }
 

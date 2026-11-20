@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Bell, User, LogOut, CheckCircle2, ShieldCheck } from 'lucide-react';
+import { User, LogOut } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
@@ -11,7 +11,6 @@ export default function Topbar() {
   const { user, logout } = useAuth();
   const isLight = theme === 'light';
 
-  const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
@@ -40,12 +39,12 @@ export default function Topbar() {
       case '/app/rumor/processing': return t('দাবি বিশ্লেষণ পাইপলাইন', 'Claim Analysis Pipeline');
       case '/app/result/rumor': return t('দাবি মূল্যায়ন ফলাফল', 'Claim Assessment Result');
       case '/app/scam': return t('স্ক্যাম অ্যালার্ট ও ফিশিং স্ক্যানার', 'Scam Alert & Phishing Scanner');
-      case '/app/image': return t('ছবি পরীক্ষা ও ফটোশপ ফোরেনসিক্স', 'Image Check & Photoshop Forensics');
-      case '/app/history': return t('যাচাইকরণ ইতিহাস অডিট', 'Verification History Audit');
-      case '/app/saved': return t('সংরক্ষিত প্রমাণ ভল্ট', 'Saved Evidence Vault');
+      case '/app/image': return t('ছবি পরীক্ষা ও ফটোশপ ফোরেনসিক্স', 'Image Check');
+      case '/app/history': return t('যাচাইকরণ ইতিহাস অডিট', 'Scan History');
+      case '/app/saved': return t('সংরক্ষিত প্রমাণ ভল্ট', 'Saved Evidence');
       case '/app/profile': return t('ব্যবহারকারী প্রোফাইল কেন্দ্র', 'User Profile Center');
       case '/app/settings': return t('প্ল্যাটফর্ম সেটিংস', 'Platform Settings');
-      case '/app/help': return t('পদ্ধতি ও এপিআই নথিপত্র', 'Methodology & API Docs');
+      case '/app/help': return t('পদ্ধতি ও এপিআই নথিপত্র', 'Help');
       default: return t('ফ্যাক্টলেন্স প্ল্যাটফর্ম', 'FactLens Platform');
     }
   };
@@ -83,12 +82,6 @@ export default function Topbar() {
       {/* Right Action Cluster */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 16, position: 'relative' }}>
         
-        {/* Live PID Sync Badge */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, background: isLight ? '#D4E6DC' : '#0F1714', border: `1px solid ${isLight ? '#B8D9CB' : '#1B2923'}`, padding: '6px 14px', borderRadius: 99, fontSize: 12, color: isLight ? '#007A50' : '#00E599', fontFamily: 'monospace', fontWeight: 700 }} className="hidden lg:flex">
-          <ShieldCheck size={14} style={{ color: isLight ? '#007A50' : '#00E599' }} />
-          <span>{t('পিআইডি আর্কাইভ: সিঙ্ক করা হয়েছে', 'PID ARCHIVE: SYNCED')}</span>
-        </div>
-
         {/* Language Selector: বাংলা | EN */}
         <div style={{ display: 'inline-flex', alignItems: 'center', background: isLight ? '#D4E6DC' : '#0F1714', border: `1px solid ${isLight ? '#B8D9CB' : '#1B2923'}`, borderRadius: 99, padding: 3, fontSize: 12, fontWeight: 700 }}>
           <button
@@ -127,55 +120,10 @@ export default function Topbar() {
 
         <div style={{ width: 1, height: 20, background: isLight ? '#B8D9CB' : '#1B2923', margin: '0 4px' }} />
 
-        {/* Notifications Bell */}
-        <div style={{ position: 'relative' }}>
-          <button
-            onClick={() => { setNotificationsOpen(!notificationsOpen); setUserMenuOpen(false); }}
-            style={{
-              width: 40,
-              height: 40,
-              borderRadius: 14,
-              background: isLight ? '#D4E6DC' : '#0F1714',
-              border: `1px solid ${isLight ? '#B8D9CB' : '#1B2923'}`,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: isLight ? '#007A50' : '#8E9E97',
-              cursor: 'pointer',
-              position: 'relative',
-            }}
-            aria-label="Notifications"
-          >
-            <Bell size={18} />
-            <span style={{ position: 'absolute', top: 8, right: 8, width: 8, height: 8, borderRadius: '50%', background: isLight ? '#00A870' : '#00E599', boxShadow: isLight ? '0 0 8px #00A870' : '0 0 8px #00E599' }} />
-          </button>
-
-          {/* Notifications Dropdown */}
-          {notificationsOpen && (
-            <div style={{ position: 'absolute', right: 0, top: 52, width: 320, background: isLight ? '#FFFFFF' : '#0F1714', borderRadius: 20, border: `1px solid ${isLight ? '#B8D9CB' : 'rgba(0, 229, 153, 0.3)'}`, boxShadow: '0 10px 40px rgba(0,0,0,0.3)', padding: 16, zIndex: 50, display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: `1px solid ${isLight ? '#E0EDE6' : '#1B2923'}`, paddingBottom: 8 }}>
-                <span style={{ fontSize: 13, fontWeight: 800, color: isLight ? '#06231A' : '#FFFFFF' }}>Notifications</span>
-                <span style={{ fontSize: 10, background: isLight ? '#D4E6DC' : 'rgba(0, 229, 153, 0.2)', color: isLight ? '#007A50' : '#00E599', fontFamily: 'monospace', fontWeight: 800, padding: '2px 8px', borderRadius: 99 }}>
-                  2 New
-                </span>
-              </div>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12 }}>
-                <div style={{ padding: 12, background: isLight ? '#F3F8F5' : '#080C0B', borderRadius: 12, border: `1px solid ${isLight ? '#C2DCD0' : '#1B2923'}` }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: isLight ? '#007A50' : '#00E599', fontWeight: 800 }}>
-                    <CheckCircle2 size={14} /> Scan Audit Complete
-                  </div>
-                  <p style={{ fontSize: 11, color: isLight ? '#3B5249' : '#8E9E97', margin: '4px 0 0' }}>PID Gazette verification scan finished with 99.4% confidence rating.</p>
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-
         {/* User Profile Menu */}
         <div style={{ position: 'relative' }}>
           <button
-            onClick={() => { setUserMenuOpen(!userMenuOpen); setNotificationsOpen(false); }}
+            onClick={() => { setUserMenuOpen(!userMenuOpen); }}
             style={{
               display: 'flex',
               alignItems: 'center',
@@ -200,7 +148,7 @@ export default function Topbar() {
             <div style={{ position: 'absolute', right: 0, top: 52, width: 220, background: isLight ? '#FFFFFF' : '#0F1714', borderRadius: 20, border: `1px solid ${isLight ? '#B8D9CB' : 'rgba(0, 229, 153, 0.3)'}`, boxShadow: '0 10px 40px rgba(0,0,0,0.3)', padding: 12, zIndex: 50, display: 'flex', flexDirection: 'column', gap: 8 }}>
               <div style={{ padding: '8px 10px', borderBottom: `1px solid ${isLight ? '#B8D9CB' : '#1B2923'}`, display: 'flex', flexDirection: 'column', gap: 2 }}>
                 <span style={{ fontSize: 12, fontWeight: 800, color: isLight ? '#06231A' : '#FFFFFF' }}>{user?.full_name || 'Analyst'}</span>
-                <span style={{ fontSize: 10, fontFamily: 'monospace', color: isLight ? '#5A6E64' : '#8E9E97', wordBreak: 'break-all' }}>{user?.email || 'analyst@factlens.gov.bd'}</span>
+                <span style={{ fontSize: 10, fontFamily: 'monospace', color: isLight ? '#5A6E64' : '#8E9E97', wordBreak: 'break-all' }}>{user?.email || ''}</span>
               </div>
               <Link to="/app/profile" onClick={() => setUserMenuOpen(false)} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 10, borderRadius: 10, textDecoration: 'none', color: isLight ? '#06231A' : '#FFFFFF', fontSize: 13, fontWeight: 700 }}>
                 <User size={16} style={{ color: isLight ? '#007A50' : '#00E599' }} /> User Profile

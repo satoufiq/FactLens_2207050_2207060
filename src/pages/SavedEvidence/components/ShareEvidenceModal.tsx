@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Share2, X, Copy, Check, Globe } from 'lucide-react';
-import type { SavedEvidenceItem } from '../../../data/savedEvidenceMockData';
+import type { SavedEvidenceItem } from '@/types/savedEvidence';
 
 interface ShareEvidenceModalProps {
   isOpen: boolean;

@@ -1,24 +1,21 @@
-import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Search, ShieldAlert, FileCheck2, ArrowRight, TrendingUp, ChevronRight, Clock, Inbox } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
-import { SystemStorage, type ScanRecord } from '@/services/storage';
+import { SystemStorage } from '@/services/storage';
+import { useScanHistory } from '@/hooks/useScanHistory';
+import { resultRoute } from '@/services/scanHistory';
 
 export default function Dashboard() {
   const navigate = useNavigate();
   const { t } = useLanguage();
   const { user } = useAuth();
 
-  const [scans, setScans] = useState<ScanRecord[]>([]);
+  // Backend history for the signed-in user, cached in the browser.
+  const { scans } = useScanHistory(user?.id ?? null);
 
-  useEffect(() => {
-    const list = SystemStorage.getScans();
-    setScans(list);
-  }, [user]);
-
-  const displayName = user?.full_name || SystemStorage.getUserProfile().name || 'Shahriar Abdullah';
+  const displayName = user?.full_name || SystemStorage.getUserProfile().name;
 
   const totalScans = scans.length;
   const rumorScans = scans.filter((s) => s.type === 'RUMOR').length;
@@ -76,7 +73,7 @@ export default function Dashboard() {
       accentColor: '#00D2C2',
       tag: t('ইঞ্জিন ০১', 'ENGINE 01'),
       title: t('গুজব স্ক্যানার', 'Rumor Scanner'),
-      desc: t('সরকারি গেজেট, বিশ্ববিদ্যালয় নোটিশ ও প্রেস আর্কাইভের মাধ্যমে তথ্য যাচাই করুন।', 'Verify claims against Ministry gazettes, university notices, and press archives using BanglaBERT NLP.'),
+      desc: t('BanglaVerify মডেল ও ওয়েবে পাওয়া সংবাদ দিয়ে দাবি যাচাই।', 'Check a claim with the BanglaVerify model, backed by news articles found on the web.'),
       btnLabel: t('স্ক্যানার চালু করুন', 'Launch Scanner'),
       btnBg: '#00E599',
       btnText: '#040A07',
@@ -87,7 +84,7 @@ export default function Dashboard() {
       accentColor: '#F97316',
       tag: t('ইঞ্জিন ০২', 'ENGINE 02'),
       title: t('স্ক্যাম অ্যালার্ট', 'Scam Alert'),
-      desc: t('ফিশিং এসএমএস, এমএফএস ক্যাশব্যাক প্রতারণা ও ভুয়া লটারি বার্তা সনাক্ত করুন।', 'Detect phishing SMS, MFS cashback fraud, suspicious domains, and urgency scam patterns.'),
+      desc: t('ফিশিং এসএমএস, এমএফএস ক্যাশব্যাক প্রতারণা ও ভুয়া লটারি বার্তা সনাক্ত করুন।', 'Check a message with the ScamNet-BN model: scam, promotion or ordinary.'),
       btnLabel: t('স্ক্যাম পরীক্ষা করুন', 'Check for Scams'),
       btnBg: '#F97316',
       btnText: '#fff',
@@ -98,7 +95,7 @@ export default function Dashboard() {
       accentColor: '#6366F1',
       tag: t('ইঞ্জিন ০৩', 'ENGINE 03'),
       title: t('ছবি ফোরেনসিক্স', 'Image Forensics'),
-      desc: t('ইএলএ কম্প্রেশন বিশ্লেষণ, মেটাডাটা ও ডিপফেক ফেস কারসাজি পরীক্ষা।', 'ELA compression analysis, EXIF metadata inspection, and deepfake artifact detection.'),
+      desc: t('ImageAuth দিয়ে এআই-নির্মিত ছবি শনাক্তকরণ, সঙ্গে মেটাডেটা ও ফাইল যাচাই।', 'AI-generation detection with ImageAuth, plus EXIF metadata and file checks.'),
       btnLabel: t('ছবি পরিদর্শন করুন', 'Inspect Image'),
       btnBg: '#6366F1',
       btnText: '#fff',
@@ -269,7 +266,7 @@ export default function Dashboard() {
               recentList.map((scan) => {
                 const color = getTypeColor(scan.type);
                 const resColor = getStatusColor(scan.result);
-                const link = scan.type === 'RUMOR' ? `/app/history/${scan.id}` : `/app/history/${scan.id}`;
+                const link = resultRoute(scan.type, scan.id);
                 return (
                   <motion.div
                     key={scan.id}

@@ -1,12 +1,14 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useLanguage } from '../../context/LanguageContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
-import { SystemStorage } from '@/services/storage';
+import { SystemStorage, type ScanRecord } from '@/services/storage';
+import { useScanHistory } from '@/hooks/useScanHistory';
+import { syncSavedEvidence } from '@/services/savedEvidence';
 import { getProfileApi, updateProfileApi } from '@/services/api';
 
 // Import Baseline Profile Template
-import { profileMockData, type UserProfileData } from '../../data/profileMockData';
+import type { UserProfileData } from '@/types/profile';
 
 // Import Subcomponents
 import { Breadcrumb } from './components/Breadcrumb';
@@ -17,11 +19,62 @@ import { VerificationActivity } from './components/VerificationActivity';
 import { UsageSummary } from './components/UsageSummary';
 import { RecentActivity } from './components/RecentActivity';
 import { AccountInformation } from './components/AccountInformation';
-import { ProfileCompletion } from './components/ProfileCompletion';
-import { SecurityCard } from './components/SecurityCard';
-import { DangerZone } from './components/DangerZone';
 import { PhotoUploadModal } from './components/PhotoUploadModal';
-import { SaveToast } from '../ScanDetails/components/SaveToast';
+import { SaveToast } from '@/components/common/SaveToast';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+/** Every scan-based figure on the page, from the user's actual history. */
+function deriveFromScans(scans: ScanRecord[], savedCount: number) {
+  const now = Date.now();
+  const time = (s: ScanRecord) => new Date(s.createdAt).getTime();
+  const unable = (s: ScanRecord) =>
+    s.result === 'UNABLE_TO_ANALYZE' ||
+    s.lifecycleStatus === 'FAILED' ||
+    s.lifecycleStatus === 'TIMEOUT';
+
+  const weeklyActivity = Array.from({ length: 7 }, (_, i) => {
+    const start = new Date(now - (6 - i) * DAY_MS);
+    start.setHours(0, 0, 0, 0);
+    const end = start.getTime() + DAY_MS;
+    return {
+      day: WEEKDAYS[start.getDay()],
+      scans: scans.filter((s) => time(s) >= start.getTime() && time(s) < end).length,
+    };
+  });
+
+  const partial = scans.filter((s) => s.lifecycleStatus === 'PARTIAL').length;
+  const unableToAnalyze = scans.filter(unable).length;
+
+  return {
+    stats: {
+      totalScans: scans.length,
+      savedEvidence: savedCount,
+      thisWeek: scans.filter((s) => now - time(s) < 7 * DAY_MS).length,
+    },
+    activity: {
+      rumor: scans.filter((s) => s.type === 'RUMOR').length,
+      scam: scans.filter((s) => s.type === 'SCAM').length,
+      image: scans.filter((s) => s.type === 'IMAGE').length,
+    },
+    weeklyActivity,
+    usage: {
+      total: scans.length,
+      completed: scans.length - partial - unableToAnalyze,
+      partial,
+      unableToAnalyze,
+    },
+    recentActivity: scans.slice(0, 5).map((s) => ({
+      id: `act-${s.id}`,
+      type: s.type,
+      title: s.title,
+      time: new Date(s.createdAt).toLocaleDateString(),
+      result: (s.result || 'UNVERIFIED') as UserProfileData['recentActivity'][number]['result'],
+      scanId: s.id,
+    })),
+  };
+}
 
 export const Profile: React.FC = () => {
   const { lang } = useLanguage();
@@ -33,12 +86,10 @@ export const Profile: React.FC = () => {
   // State Management with dynamic system telemetry
   const [profileData, setProfileData] = useState<UserProfileData>(() => {
     const user = SystemStorage.getUserProfile();
-    const stats = SystemStorage.getSystemStats();
-    const scans = SystemStorage.getScans();
 
-    const activeName = authUser?.full_name || user.name || 'Shahriar Abdullah';
-    const activeEmail = authUser?.email || user.email || 'shahriarabdullahtoufiq@gmail.com';
-    const activeRole = authUser?.role ? authUser.role.replace('ROLE_', '') + ' Investigator' : user.role || 'Senior Verification Analyst';
+    const activeName = authUser?.full_name || user.name;
+    const activeEmail = authUser?.email || user.email;
+    const activeRole = authUser?.role ? authUser.role.replace('ROLE_', '') + ' Investigator' : user.role;
     const initials = activeName
       .trim()
       .split(/\s+/)
@@ -47,19 +98,15 @@ export const Profile: React.FC = () => {
       .substring(0, 2)
       .toUpperCase();
 
-    const mappedActivity: UserProfileData['recentActivity'] = scans.slice(0, 5).map((s) => ({
-      id: `act-${s.id}`,
-      type: s.type,
-      title: s.title,
-      time: new Date(s.createdAt).toLocaleDateString(),
-      result: (s.result as any) || 'UNVERIFIED',
-      scanId: s.id
-    }));
-
     return {
-      ...profileMockData,
+      // The scan-based figures are filled in by `view` below.
+      ...deriveFromScans([], 0),
       user: {
-        ...profileMockData.user,
+        id: String(authUser?.id ?? ''),
+        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        language: isBn ? 'বাংলা' : 'English',
+        lastActive: '',
+        status: '',
         name: activeName,
         email: activeEmail,
         location: user.location,
@@ -68,19 +115,24 @@ export const Profile: React.FC = () => {
         initials,
         accountType: activeRole,
       },
-      stats: {
-        totalScans: stats.total,
-        savedEvidence: stats.saved,
-        thisWeek: scans.length,
-      },
-      activity: {
-        rumor: stats.rumor,
-        scam: stats.scam,
-        image: stats.image,
-      },
-      recentActivity: mappedActivity.length > 0 ? mappedActivity : profileMockData.recentActivity,
     };
   });
+  // Scan-based figures come from the backend history, not from the template.
+  const { scans } = useScanHistory(authUser?.id ?? null);
+  const [savedCount, setSavedCount] = useState(() => SystemStorage.getSavedEvidence().length);
+  useEffect(() => {
+    let cancelled = false;
+    void syncSavedEvidence().then((snapshot) => {
+      if (!cancelled) setSavedCount(snapshot.items.length);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [authUser]);
+  const view: UserProfileData = useMemo(
+    () => ({ ...profileData, ...deriveFromScans(scans, savedCount) }),
+    [profileData, scans, savedCount],
+  );
   const [isHeaderEditing, setIsHeaderEditing] = useState(false);
   const [showPhotoModal, setShowPhotoModal] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -88,30 +140,8 @@ export const Profile: React.FC = () => {
   // Sync profile data with Identity microservice and current session
   useEffect(() => {
     let isMounted = true;
-    const stats = SystemStorage.getSystemStats();
-    const scans = SystemStorage.getScans();
-    const mappedActivity: UserProfileData['recentActivity'] = scans.slice(0, 5).map((s) => ({
-      id: `act-${s.id}`,
-      type: s.type,
-      title: s.title,
-      time: new Date(s.createdAt).toLocaleDateString(),
-      result: (s.result as any) || 'UNVERIFIED',
-      scanId: s.id
-    }));
-
     setProfileData((prev) => ({
       ...prev,
-      stats: {
-        totalScans: stats.total,
-        savedEvidence: stats.saved,
-        thisWeek: scans.length,
-      },
-      activity: {
-        rumor: stats.rumor,
-        scam: stats.scam,
-        image: stats.image,
-      },
-      recentActivity: mappedActivity,
       ...(authUser ? {
         user: {
           ...prev.user,
@@ -171,12 +201,22 @@ export const Profile: React.FC = () => {
     }));
 
     try {
-      await updateProfileApi({
+      // Resolves to null when the server rejects the change (e.g. a name
+      // shorter than 2 characters).
+      const saved = await updateProfileApi({
         full_name: updatedFields.name,
         phone: updatedFields.phone,
         location: updatedFields.location,
         bio: updatedFields.bio,
       });
+      if (!saved) {
+        triggerToast(
+          isBn
+            ? 'সার্ভারে সংরক্ষণ করা যায়নি (নাম কমপক্ষে ২ অক্ষরের হতে হবে)। শুধু এই ডিভাইসে রাখা হয়েছে।'
+            : 'Could not save to the server (name must be at least 2 characters). Kept on this device only.',
+        );
+        return;
+      }
     } catch (e) {
       console.warn('[Profile] Remote sync failed, saved locally:', e);
     }
@@ -195,10 +235,6 @@ export const Profile: React.FC = () => {
       }));
     }
     triggerToast(msg);
-  };
-
-  const handleConfirmDeleteAccount = () => {
-    triggerToast(isBn ? 'অ্যাকাউন্ট ডিলিটের অনুরোধ গ্রহণ করা হয়েছে' : 'Account deletion request submitted');
   };
 
   return (
@@ -221,18 +257,12 @@ export const Profile: React.FC = () => {
 
         {/* 3. Profile Hero Card (200ms) */}
         <ProfileHero
-          user={profileData.user}
-          stats={profileData.stats}
+          user={view.user}
+          stats={view.stats}
           onOpenUploadPhoto={() => setShowPhotoModal(true)}
           isBn={isBn}
         />
 
-        {/* Optional Profile Completion Subtle Progress (Section 24) */}
-        <ProfileCompletion
-          completenessPct={profileData.user.completenessPct}
-          onOpenUpload={() => setShowPhotoModal(true)}
-          isBn={isBn}
-        />
 
         {/* Desktop 2-Column Section Layout (Section 30) */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
@@ -240,7 +270,7 @@ export const Profile: React.FC = () => {
           <div className="space-y-6">
             {/* Personal Information Card (350ms) */}
             <PersonalInformation
-              user={profileData.user}
+              user={view.user}
               onUpdateUser={handleUpdateUser}
               onTriggerToast={triggerToast}
               isBn={isBn}
@@ -248,7 +278,7 @@ export const Profile: React.FC = () => {
 
             {/* Recent Activity Card (650ms) */}
             <RecentActivity
-              items={profileData.recentActivity}
+              items={view.recentActivity}
               isBn={isBn}
             />
           </div>
@@ -257,38 +287,26 @@ export const Profile: React.FC = () => {
           <div className="space-y-6">
             {/* Verification Activity Card & Chart (500ms) */}
             <VerificationActivity
-              activity={profileData.activity}
-              weeklyActivity={profileData.weeklyActivity}
+              activity={view.activity}
+              weeklyActivity={view.weeklyActivity}
               isBn={isBn}
             />
 
             {/* Usage Summary Card (650ms) */}
             <UsageSummary
-              usage={profileData.usage}
-              savedCount={profileData.stats.savedEvidence}
+              usage={view.usage}
+              savedCount={view.stats.savedEvidence}
               isBn={isBn}
             />
 
             {/* Account Information Card */}
             <AccountInformation
-              user={profileData.user}
+              user={view.user}
               onTriggerToast={triggerToast}
               isBn={isBn}
             />
           </div>
         </div>
-
-        {/* 4. Account Security Card (800ms) */}
-        <SecurityCard
-          security={profileData.security}
-          isBn={isBn}
-        />
-
-        {/* 5. Danger Zone (950ms) */}
-        <DangerZone
-          onConfirmDeleteAccount={handleConfirmDeleteAccount}
-          isBn={isBn}
-        />
 
         {/* Modals & Toasts */}
         <PhotoUploadModal

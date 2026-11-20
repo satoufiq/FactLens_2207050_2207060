@@ -24,17 +24,22 @@ export default function OCRReview() {
   const state = (location.state as LocationState) || {};
 
   const file = state.file;
-  const fileName = file ? file.name : 'screenshot_scam_sample.png';
+  const fileName = file?.name ?? '';
   const fromModule = state.fromModule || 'rumor';
 
   const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null);
   const [extractedText, setExtractedText] = useState(
-    state.content || (file ? '' : 'তথ্য পর্যালোচনা করতে স্ক্রিনশট আপলোড করুন।')
+    state.content || ''
   );
-  const [confidence, setConfidence] = useState(file ? '—' : '98.6%');
-  const [ocrEngine, setOcrEngine] = useState('Bengali Neural OCR (Tesseract v5.4)');
+  const [confidence, setConfidence] = useState('—');
+  const [ocrEngine, setOcrEngine] = useState('OCR');
   const [isScanning, setIsScanning] = useState(Boolean(file && !state.content));
   const [statusMessage, setStatusMessage] = useState('Preparing image for optical character recognition...');
+
+  // Opened directly or refreshed: the file is gone, so start again.
+  useEffect(() => {
+    if (!file && !state.content) navigate(fromModule === 'scam' ? '/app/scam' : '/app/rumor', { replace: true });
+  }, [file, state.content, fromModule, navigate]);
 
   // Setup preview URL and trigger OCR
   useEffect(() => {
@@ -53,8 +58,8 @@ export default function OCRReview() {
         .then(async (res) => {
           if (res && res.success && res.extracted_text && res.extracted_text.trim().length > 3) {
             setExtractedText(res.extracted_text);
-            setConfidence(res.confidence_pct || '96.5%');
-            setOcrEngine(res.engine || 'FastAPI Neural OCR');
+            setConfidence(res.confidence_pct || '—');
+            setOcrEngine(res.engine || 'OCR');
             setIsScanning(false);
           } else {
             // 2. Fallback to client-side Tesseract.js in browser
@@ -67,7 +72,7 @@ export default function OCRReview() {
 
               if (ret.data.text && ret.data.text.trim().length > 3) {
                 setExtractedText(ret.data.text.trim());
-                setConfidence(`${Math.round(ret.data.confidence || 92)}%`);
+                setConfidence(ret.data.confidence ? `${Math.round(ret.data.confidence)}%` : '—');
                 setOcrEngine('Tesseract.js Wasm Engine');
               }
             } catch (err) {
@@ -92,7 +97,7 @@ export default function OCRReview() {
   const handleReRunOcr = async () => {
     if (!file) return;
     setIsScanning(true);
-    setStatusMessage('Re-analyzing image with neural OCR filter...');
+    setStatusMessage('Reading the image again...');
     try {
       const res = await extractOcrApi(file);
       if (res && res.extracted_text) {
@@ -113,7 +118,7 @@ export default function OCRReview() {
       });
     } else {
       navigate('/app/rumor/processing', {
-        state: { confirmedText: extractedText }
+        state: { confirmedText: extractedText, sourceFormat: 'IMAGE' }
       });
     }
   };
@@ -298,7 +303,7 @@ export default function OCRReview() {
           />
 
           <p style={{ fontSize: 11, color: '#8E9E97', margin: 0, lineHeight: 1.4 }}>
-            💡 Tip: Review the OCR output above. You can freely edit or trim words before running the BanglaBERT + Web metasearch pipeline.
+            💡 Tip: Review the OCR output above. You can freely edit or trim words before the text is checked.
           </p>
 
           <button

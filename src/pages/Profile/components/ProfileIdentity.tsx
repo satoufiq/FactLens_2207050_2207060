@@ -23,7 +23,7 @@ export const ProfileIdentity: React.FC<ProfileIdentityProps> = ({
           {name}
         </h2>
 
-        {/* Demo Account Pill */}
+        {/* Account type */}
         <span className="px-3 py-1 rounded-full text-xs font-extrabold bg-[#EFF6FF] dark:bg-blue-950/80 text-[#2563EB] dark:text-blue-300 border border-blue-200 dark:border-blue-800 uppercase tracking-wider">
           {accountType}
         </span>

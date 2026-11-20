@@ -1,6 +1,6 @@
 import React from 'react';
 import { EvidenceCard } from './EvidenceCard';
-import type { SavedEvidenceItem } from '../../../data/savedEvidenceMockData';
+import type { SavedEvidenceItem } from '@/types/savedEvidence';
 
 interface EvidenceGridProps {
   items: SavedEvidenceItem[];

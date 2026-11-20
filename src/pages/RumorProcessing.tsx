@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -77,7 +77,7 @@ export default function RumorProcessing() {
   const [elapsedMs, setElapsedMs] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [cached, setCached] = useState(false);
-  const apiResultRef = useRef<ClaimVerifyResponse | null>(null);
+  const [apiResult, setApiResult] = useState<ClaimVerifyResponse | null>(null);
 
   // Nothing submitted (page opened directly or refreshed): back to the form.
   useEffect(() => {
@@ -116,7 +116,7 @@ export default function RumorProcessing() {
         });
         if (cancelled) return;
 
-        apiResultRef.current = result;
+        setApiResult(result);
         setLiveStatus(result.status);
         setElapsedMs(result.duration_ms ?? Date.now() - startedAt);
 
@@ -166,7 +166,7 @@ export default function RumorProcessing() {
     return () => {
       cancelled = true;
     };
-  }, [claimText, state.inputUrl, state.sourceFormat]);
+  }, [claimText, location.key, state.inputUrl, state.sourceFormat]);
 
   // --- advance the visible stage while work is genuinely in progress -------
   useEffect(() => {
@@ -180,18 +180,18 @@ export default function RumorProcessing() {
 
   // --- navigate once the verdict exists ------------------------------------
   useEffect(() => {
-    if (!done || !apiResultRef.current) return;
-    const result = apiResultRef.current;
+    if (!done || !apiResult) return;
+    const result = apiResult;
     const timer = setTimeout(() => {
       navigate(`/app/result/rumor/${result.scan_id}`, {
         state: { claimText, verificationResult: result },
       });
     }, 700);
     return () => clearTimeout(timer);
-  }, [done, navigate, claimText]);
+  }, [done, apiResult, navigate, claimText]);
 
   const current = scanStages[stage];
-  const result = apiResultRef.current;
+  const result = apiResult;
   const isDegraded = result?.is_degraded ?? false;
 
   const statusLabel: Record<ScanStatus, string> = {
@@ -221,7 +221,7 @@ export default function RumorProcessing() {
           Claim Verification Pipeline
         </h1>
         <p style={{ fontSize: 14, color: '#00E599', margin: 0 }}>
-          ফ্যাক্টলেন্স রিয়েল-টাইমে সরকারি পরিপত্র ও প্রেস বিজ্ঞপ্তির সাথে দাবিটি মিলিয়ে দেখছে।
+          BanglaVerify মডেল এবং ওয়েবে পাওয়া সংবাদ দিয়ে দাবিটি যাচাই করা হচ্ছে।
         </p>
       </motion.div>
 

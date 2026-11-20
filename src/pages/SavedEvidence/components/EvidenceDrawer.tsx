@@ -3,7 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, ExternalLink, Share2 } from 'lucide-react';
 import { EvidenceTypeBadge, RelationshipBadge } from './RelationshipBadge';
-import type { SavedEvidenceItem } from '../../../data/savedEvidenceMockData';
+import { resultRoute } from '@/services/scanHistory';
+import type { SavedEvidenceItem } from '@/types/savedEvidence';
 
 interface EvidenceDrawerProps {
   item: SavedEvidenceItem | null;
@@ -28,7 +29,8 @@ export const EvidenceDrawer: React.FC<EvidenceDrawerProps> = ({
 
   const handleOpenScanDetails = () => {
     onClose();
-    navigate(`/app/history/${item.scanId}`);
+    const type = item.type === 'SCAM_SIGNAL' ? 'SCAM' : item.type === 'IMAGE_SIGNAL' ? 'IMAGE' : 'RUMOR';
+    navigate(resultRoute(type, item.scanId));
   };
 
   return (

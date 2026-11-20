@@ -17,6 +17,8 @@ export type ScanVerdict =
   | 'MEDIUM_RISK'
   | 'LOW_RISK'
   | 'AUTHENTIC'
+  | 'NO_AI_SIGNS'
+  | 'UNCERTAIN'
   | 'LIKELY_AUTHENTIC'
   | 'POSSIBLE_MANIPULATION'
   | 'LIKELY_AI_GENERATED'
@@ -57,18 +59,32 @@ export interface ScanRecord {
 }
 
 export interface SavedEvidenceItem {
+  /** The page's key for the item; the server stores it as `client_key`. */
   id: string;
   scanId: string;
+  /** Which module it came from. Older cached items have none: treat as CLAIM_EVIDENCE. */
+  itemType?: 'CLAIM_EVIDENCE' | 'SCAM_SIGNAL' | 'IMAGE_SIGNAL';
   title: string;
+  titleBn?: string;
   sourceName: string;
   sourceType: string;
   url: string;
   relevanceScore: number;
-  relationship: 'SUPPORTING' | 'CONTRADICTING' | 'NEUTRAL' | 'INSUFFICIENT';
+  relationship:
+    | 'SUPPORTING'
+    | 'CONTRADICTING'
+    | 'NEUTRAL'
+    | 'INSUFFICIENT'
+    | 'RISK_INDICATOR'
+    | 'DETECTED'
+    | 'AUTHENTIC';
   snippet: string;
+  snippetBn?: string;
   savedAt: string;
   collection: string;
   userId?: string;
+  /** Set once the server has confirmed it; an unsynced item is uploaded on the next sync. */
+  syncedAt?: string;
 }
 
 export interface UserProfile {
@@ -141,6 +157,19 @@ export const SystemStorage = {
     localStorage.setItem(key, JSON.stringify(scans));
   },
 
+  /** Overwrite the cached history (used after syncing with the backend). */
+  replaceScans(scans: ScanRecord[]): void {
+    try {
+      const userKey = getActiveUserKey();
+      localStorage.setItem(
+        getUserScansKey(),
+        JSON.stringify(scans.map((s) => ({ ...s, userId: s.userId ?? userKey }))),
+      );
+    } catch {
+      /* storage full or blocked: the in-memory list is still shown */
+    }
+  },
+
   deleteScan(id: string): void {
     const key = getUserScansKey();
     const scans = this.getScans().filter((s) => s.id !== id);
@@ -183,13 +212,31 @@ export const SystemStorage = {
     return this.getSavedEvidence().some((e) => e.id === id);
   },
 
-  // Collections
+  /** Overwrite the cached saved items (used after syncing with the backend). */
+  replaceSavedEvidence(items: SavedEvidenceItem[]): void {
+    try {
+      const userKey = getActiveUserKey();
+      localStorage.setItem(
+        getUserEvidenceKey(),
+        JSON.stringify(items.map((e) => ({ ...e, userId: e.userId ?? userKey }))),
+      );
+    } catch {
+      /* storage full or blocked */
+    }
+  },
+
+  updateSavedEvidence(id: string, changes: Partial<SavedEvidenceItem>): void {
+    const list = this.getSavedEvidence().map((e) => (e.id === id ? { ...e, ...changes } : e));
+    localStorage.setItem(getUserEvidenceKey(), JSON.stringify(list));
+  },
+
+  // Collections (per profile)
   getCollections(): string[] {
     try {
-      const data = localStorage.getItem('factlens_collections');
-      return data ? JSON.parse(data) : ['Official Gazettes', 'Clarification Circulars', 'Banking & MFS'];
+      const data = localStorage.getItem(`factlens_collections_${getActiveUserKey()}`);
+      return data ? JSON.parse(data) : [];
     } catch {
-      return ['Official Gazettes', 'Clarification Circulars', 'Banking & MFS'];
+      return [];
     }
   },
 
@@ -197,7 +244,15 @@ export const SystemStorage = {
     const collections = this.getCollections();
     if (!collections.includes(name)) {
       collections.push(name);
-      localStorage.setItem('factlens_collections', JSON.stringify(collections));
+      this.replaceCollections(collections);
+    }
+  },
+
+  replaceCollections(names: string[]): void {
+    try {
+      localStorage.setItem(`factlens_collections_${getActiveUserKey()}`, JSON.stringify(names));
+    } catch {
+      /* storage full or blocked */
     }
   },
 
@@ -224,7 +279,7 @@ export const SystemStorage = {
         ? JSON.parse(data)
         : {
             name: liveName || 'FactLens Analyst',
-            email: liveEmail || 'analyst@factlens.gov.bd',
+            email: liveEmail || '',
             role: liveRole ? `${liveRole} Investigator` : 'Verification Analyst',
             organization: 'FactLens Verification Network',
             joinedDate: new Date().toISOString().split('T')[0],
@@ -242,7 +297,7 @@ export const SystemStorage = {
     } catch {
       return {
         name: 'FactLens Analyst',
-        email: 'analyst@factlens.gov.bd',
+        email: '',
         role: 'Verification Analyst',
         organization: 'FactLens Verification Network',
         joinedDate: new Date().toISOString().split('T')[0],

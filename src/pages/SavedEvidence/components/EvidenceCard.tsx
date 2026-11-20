@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { Star, ArrowRight, Globe, Building2, Newspaper, Shield, FileText } from 'lucide-react';
 import { EvidenceTypeBadge, RelationshipBadge } from './RelationshipBadge';
-import type { SavedEvidenceItem } from '../../../data/savedEvidenceMockData';
+import type { SavedEvidenceItem } from '@/types/savedEvidence';
 
 interface EvidenceCardProps {
   evidence: SavedEvidenceItem;

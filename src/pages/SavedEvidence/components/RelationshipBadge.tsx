@@ -1,6 +1,6 @@
 import React from 'react';
 import { SearchCheck, ShieldAlert, Image as ImageIcon } from 'lucide-react';
-import type { SavedEvidenceType, EvidenceRelationship } from '../../../data/savedEvidenceMockData';
+import type { SavedEvidenceType, EvidenceRelationship } from '@/types/savedEvidence';
 
 interface EvidenceTypeBadgeProps {
   type: SavedEvidenceType;

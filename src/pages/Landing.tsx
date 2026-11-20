@@ -1,6 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import {
   ArrowRight,
   Menu,
@@ -10,10 +10,7 @@ import {
   Zap,
   Globe,
   FileCheck,
-  Activity,
-  Cpu,
-  CheckCircle,
-  AlertCircle
+  CheckCircle
 } from 'lucide-react';
 
 // ─── Animated Floating Particle ─────────────────────────────────────────────
@@ -33,106 +30,6 @@ function Particle({ x, y, size, duration, delay }: { x: number; y: number; size:
       animate={{ y: [0, -35, 0], opacity: [0.15, 0.5, 0.15], scale: [1, 1.25, 1] }}
       transition={{ duration, repeat: Infinity, delay, ease: 'easeInOut' }}
     />
-  );
-}
-
-// ─── Animated Scan Demo Card ─────────────────────────────────────────────────
-const scanStages = [
-  { label: 'Ingesting claim input...', color: '#8E9E97', pct: 20 },
-  { label: 'Running OCR & BanglaBERT NLP stance model...', color: '#00D2C2', pct: 50 },
-  { label: 'PID Gazette database cross-reference...', color: '#00E599', pct: 80 },
-  { label: 'Generating evidence report & Bengali explanation...', color: '#00E599', pct: 100 },
-];
-
-function AnimatedScanCard() {
-  const [stage, setStage] = useState(0);
-  const [done, setDone] = useState(false);
-
-  useEffect(() => {
-    if (done) {
-      const t = setTimeout(() => { setStage(0); setDone(false); }, 3000);
-      return () => clearTimeout(t);
-    }
-    if (stage < scanStages.length - 1) {
-      const t = setTimeout(() => setStage(s => s + 1), 1000);
-      return () => clearTimeout(t);
-    } else {
-      const t = setTimeout(() => setDone(true), 1000);
-      return () => clearTimeout(t);
-    }
-  }, [stage, done]);
-
-  const current = scanStages[stage];
-
-  return (
-    <div style={{ background: '#080C0B', border: '1px solid #1B2923', borderRadius: 20, padding: 20, display: 'flex', flexDirection: 'column', gap: 16, position: 'relative', overflow: 'hidden', textAlign: 'left' }}>
-      {/* Background ambient glow */}
-      <div style={{ position: 'absolute', top: 0, right: 0, width: 140, height: 140, background: 'rgba(0, 229, 153, 0.1)', borderRadius: '50%', filter: 'blur(40px)', pointerEvents: 'none' }} />
-
-      {/* URL bar */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, background: '#0F1714', border: '1px solid #1B2923', borderRadius: 12, padding: '8px 14px' }}>
-        <div style={{ width: 10, height: 10, borderRadius: '50%', background: '#00E599' }} />
-        <span style={{ fontSize: 11, fontFamily: 'monospace', color: '#8E9E97', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          factlens://verify → gazette.pid.gov.bd
-        </span>
-      </div>
-
-      {/* Claim text box */}
-      <div style={{ background: '#0F1714', border: '1px solid #1B2923', borderRadius: 14, padding: 14, display: 'flex', flexDirection: 'column', gap: 4 }}>
-        <span style={{ fontSize: 9, fontFamily: 'monospace', color: '#00E599', textTransform: 'uppercase', fontWeight: 700 }}>LIVE CLAIM INPUT</span>
-        <p style={{ fontSize: 13, color: '#E2E8E5', margin: 0, lineHeight: 1.5, fontWeight: 600 }}>
-          "আগামীকাল সারাদেশে সকল ব্যাংক ও শিক্ষাপ্রতিষ্ঠান বন্ধ ঘোষণা করেছে সরকার।"
-        </p>
-      </div>
-
-      {/* Pipeline stages */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-        {scanStages.map((s, i) => (
-          <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 12, opacity: i <= stage ? 1 : 0.3, transition: 'all 0.5s ease' }}>
-            {i < stage || done ? (
-              <CheckCircle size={14} style={{ color: '#00E599', flexShrink: 0 }} />
-            ) : i === stage ? (
-              <motion.div style={{ width: 14, height: 14, borderRadius: '50%', border: '2px solid #00E599', borderTopColor: 'transparent', flexShrink: 0 }} animate={{ rotate: 360 }} transition={{ duration: 0.8, repeat: Infinity, ease: 'linear' }} />
-            ) : (
-              <div style={{ width: 14, height: 14, borderRadius: '50%', border: '1px solid #1B2923', flexShrink: 0 }} />
-            )}
-            <span style={{ fontFamily: 'monospace', color: i <= stage ? '#E2E8E5' : '#5A6E64', fontWeight: i <= stage ? 600 : 400 }}>{s.label}</span>
-          </div>
-        ))}
-      </div>
-
-      {/* Animated progress bar */}
-      <div style={{ height: 6, background: '#1B2923', borderRadius: 99, overflow: 'hidden' }}>
-        <motion.div
-          style={{ height: '100%', background: 'linear-gradient(to right, #00D2C2, #00E599, #00F5A0)', borderRadius: 99 }}
-          animate={{ width: `${current.pct}%` }}
-          transition={{ duration: 0.6 }}
-        />
-      </div>
-
-      {/* Result verdict badge */}
-      <AnimatePresence>
-        {done && (
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: 5 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0 }}
-            style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: 14, background: 'rgba(245, 158, 11, 0.1)', border: '1px solid rgba(245, 158, 11, 0.3)', borderRadius: 14, flexWrap: 'wrap', gap: 10 }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <AlertCircle size={18} style={{ color: '#FBBF24', flexShrink: 0 }} />
-              <div>
-                <p style={{ fontSize: 12, fontWeight: 800, color: '#FCD34D', margin: 0 }}>FALSE / UNVERIFIED CLAIM</p>
-                <p style={{ fontSize: 10, color: '#8E9E97', margin: 0, marginTop: 2 }}>তথ্যটি ভুয়া — পিআইডি ও সরকারি গেজেটে কোনো বিজ্ঞপ্তি নেই</p>
-              </div>
-            </div>
-            <span style={{ fontSize: 10, fontFamily: 'monospace', color: '#00E599', background: 'rgba(0, 229, 153, 0.15)', padding: '4px 10px', borderRadius: 99, border: '1px solid rgba(0, 229, 153, 0.3)', fontWeight: 700 }}>
-              Score: 94%
-            </span>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
   );
 }
 
@@ -218,7 +115,7 @@ export default function Landing() {
               style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 12, fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', color: '#00E599', background: 'rgba(0, 229, 153, 0.1)', border: '1px solid rgba(0, 229, 153, 0.3)', padding: '6px 16px', borderRadius: 99, boxShadow: '0 0 20px rgba(0, 229, 153, 0.2)' }}
             >
               <Sparkles size={14} style={{ color: '#00E599' }} />
-              <span>✦ ENGINEERING-GRADE VERIFICATION AI</span>
+              <span>✦ THREE TRAINED MODELS</span>
             </motion.div>
 
             <h1 style={{ fontSize: 'clamp(36px, 5vw, 64px)', fontWeight: 900, color: '#FFFFFF', lineHeight: 1.08, letterSpacing: '-0.03em', margin: 0 }}>
@@ -234,7 +131,7 @@ export default function Landing() {
             </p>
 
             <p style={{ fontSize: 15, color: '#8E9E97', lineHeight: 1.6, maxWidth: 640, margin: 0 }}>
-              FactLens is an engineering-grade digital verification platform for Bangladesh. Evaluate viral claims, audit scam links, and inspect manipulated news images in real time.
+              FactLens checks viral claims, scam messages and AI-generated images, in Bangla and English.
             </p>
 
             {/* Action Buttons Centered */}
@@ -254,44 +151,6 @@ export default function Landing() {
             </div>
           </div>
 
-          {/* Centered Stats Overview Row */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 16, width: '100%', maxWidth: 760, padding: '20px 0', borderTop: '1px solid #1B2923', borderBottom: '1px solid #1B2923' }}>
-            {[
-              { icon: <Cpu size={16} />, val: '99.4%', label: 'OCR Accuracy' },
-              { icon: <Activity size={16} />, val: '< 3s', label: 'Analysis Speed' },
-              { icon: <ShieldCheck size={16} />, val: '4 Archives', label: 'Official Sources' },
-            ].map((stat, i) => (
-              <div key={i} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#00E599' }}>
-                  {stat.icon}
-                  <span style={{ fontWeight: 800, fontSize: 20, color: '#FFFFFF', fontFamily: 'monospace' }}>{stat.val}</span>
-                </div>
-                <p style={{ fontSize: 12, color: '#8E9E97', margin: 0, fontWeight: 500 }}>{stat.label}</p>
-              </div>
-            ))}
-          </div>
-
-          {/* Centered Interactive Console Demo Showcase */}
-          <div style={{ width: '100%', maxWidth: 880, background: '#0A0F0D', border: '1px solid rgba(0, 229, 153, 0.3)', borderRadius: 24, boxShadow: '0 0 60px rgba(0, 229, 153, 0.15)', overflow: 'hidden' }}>
-            {/* Header bar */}
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 20px', background: '#060A09', borderBottom: '1px solid #1B2923' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <div style={{ width: 10, height: 10, borderRadius: '50%', background: '#FF5F56' }} />
-                <div style={{ width: 10, height: 10, borderRadius: '50%', background: '#FFBD2E' }} />
-                <div style={{ width: 10, height: 10, borderRadius: '50%', background: '#27C93F' }} />
-                <span style={{ fontSize: 11, fontFamily: 'monospace', color: '#8E9E97', marginLeft: 8 }}>FactLens Engine Console v2.4</span>
-              </div>
-              <span style={{ fontSize: 10, fontFamily: 'monospace', fontWeight: 700, color: '#00E599', background: 'rgba(0, 229, 153, 0.15)', padding: '2px 10px', borderRadius: 99, border: '1px solid rgba(0, 229, 153, 0.3)' }}>
-                ● ONLINE
-              </span>
-            </div>
-
-            {/* Console body */}
-            <div style={{ padding: 20 }}>
-              <AnimatedScanCard />
-            </div>
-          </div>
-
         </div>
       </section>
 
@@ -307,8 +166,8 @@ export default function Landing() {
             {[
               { emoji: '📝', label: 'Text Claims', sub: 'Bengali · English · Banglish' },
               { emoji: '🖼', label: 'Screenshots', sub: 'WhatsApp · Facebook cards' },
-              { emoji: '🔗', label: 'Suspicious URLs', sub: 'Phishing · domain audit' },
-              { emoji: '📁', label: 'Media Files', sub: 'EXIF · ELA compression' },
+              { emoji: '🔗', label: 'Suspicious URLs', sub: 'Link checks' },
+              { emoji: '📁', label: 'Media Files', sub: 'AI detection · EXIF' },
             ].map((item, i) => (
               <div
                 key={i}
@@ -357,9 +216,9 @@ export default function Landing() {
               {
                 tag: 'MODULE 01',
                 title: 'Rumor / Claim Scanner',
-                titleBn: 'ভাইরাল তথ্য ও সংবাদের গেজেট যাচাই',
-                desc: 'Evaluates factual claims against official government gazettes, PID releases, university registrar portals, and verified press archives.',
-                features: ['BanglaBERT NLP stance matching', 'OCR for Bengali text screenshots', 'PID Gazette database cross-reference'],
+                titleBn: 'ভাইরাল তথ্য ও সংবাদ যাচাই',
+                desc: 'Checks a claim with the BanglaVerify model, backed by news articles found on the web.',
+                features: ['BanglaVerify fake-news model', 'Bangla and English screenshots (OCR)', 'News evidence with sources'],
                 cta: 'Launch Rumor Scanner',
                 to: '/app/rumor',
                 btnBg: '#00E599',
@@ -369,8 +228,8 @@ export default function Landing() {
                 tag: 'MODULE 02',
                 title: 'Scam Alert',
                 titleBn: 'ফিশিং লিঙ্ক ও প্রতারণামূলক এসএমএস স্ক্যান',
-                desc: 'Identifies suspicious patterns in SMS lottery wins, fake mobile banking subsidies, smishing links, and fraudulent upfront fee requests.',
-                features: ['Smishing intent & fee detection', 'Typo-squatted non-bank URL audit', 'Urgency pressure signal scoring'],
+                desc: 'Checks SMS, chat messages and email with the ScamNet-BN model.',
+                features: ['ScamNet-BN scam model', 'Bangla, English and Banglish', 'Link checks shown beside the result'],
                 cta: 'Launch Scam Alert',
                 to: '/app/scam',
                 btnBg: '#F97316',
@@ -378,10 +237,10 @@ export default function Landing() {
               },
               {
                 tag: 'MODULE 03',
-                title: 'Image Forensic Check',
-                titleBn: 'ফটোশপ কার্ড ও সম্পাদিত ছবি বিশ্লেষণ',
-                desc: 'Inspects photos, viral thumbnails, and news image cards for indicators of AI generation, deepfake artifacts, and digital manipulation.',
-                features: ['EXIF Metadata & C2PA Provenance', 'Error Level Analysis (ELA)', 'Neural Diffusion Artifact Inspection'],
+                title: 'Image Check',
+                titleBn: 'এআই দিয়ে তৈরি ছবি শনাক্তকরণ',
+                desc: 'Checks whether an image carries traces of an AI image generator.',
+                features: ['ImageAuth AI-image model', 'Reliability notes for small or compressed images', 'File metadata as separate evidence'],
                 cta: 'Launch Image Check',
                 to: '/app/image',
                 btnBg: '#6366F1',
@@ -463,7 +322,7 @@ export default function Landing() {
               FactLens doesn't ask you to <span style={{ color: '#00E599' }}>blindly trust</span> a result.
             </h2>
             <p style={{ fontSize: 15, color: '#8E9E97', margin: 0, lineHeight: 1.6 }}>
-              We believe user trust comes from visible evidence, auditable gazette sources, and clear Bengali explanations — not black-box machine learning scores.
+              Every result says what decided it, how confident the model is, and what the check cannot tell you.
             </p>
           </div>
 
@@ -472,7 +331,7 @@ export default function Landing() {
               {
                 icon: <FileCheck size={20} style={{ color: '#00E599' }} />,
                 title: 'Auditable Sources',
-                desc: 'Every claim verdict shows exact government gazettes, university notices, and press archives consulted during evaluation.'
+                desc: 'Every claim verdict lists the news articles it found, with links, and says whether the model or the evidence decided.'
               },
               {
                 icon: <ShieldCheck size={20} style={{ color: '#F97316' }} />,

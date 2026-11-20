@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Mail, Lock, Eye, EyeOff, ArrowRight, CheckCircle, Zap, AlertTriangle } from 'lucide-react';
+import { Mail, Lock, Eye, EyeOff, ArrowRight, CheckCircle, AlertTriangle } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 export default function Login() {
@@ -11,7 +11,7 @@ export default function Login() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const { login, register, clearError } = useAuth();
+  const { login, clearError } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -27,28 +27,6 @@ export default function Login() {
       navigate(destination, { replace: true });
     } catch (err: any) {
       setErrorMessage(err.message || 'Authentication failed. Check your email and password.');
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleDemoLogin = async () => {
-    setIsSubmitting(true);
-    setErrorMessage(null);
-    clearError();
-    setEmail('analyst@factlens.gov.bd');
-    setPassword('Password@123');
-
-    try {
-      await login('analyst@factlens.gov.bd', 'Password@123');
-      navigate('/app', { replace: true });
-    } catch {
-      try {
-        await register('Senior Forensic Analyst', 'analyst@factlens.gov.bd', 'Password@123', 'ROLE_ANALYST');
-        navigate('/app', { replace: true });
-      } catch (err: any) {
-        setErrorMessage(err.message || 'Demo session could not be established.');
-      }
     } finally {
       setIsSubmitting(false);
     }
@@ -123,7 +101,7 @@ export default function Login() {
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 12 }}>
               {[
-                'Access saved rumor scanner reports & gazettes',
+                'Access your saved results',
                 'Review image forensic diagnostic heatmaps',
                 'Track suspicious scam alert activity logs',
               ].map((feat, i) => (
@@ -135,35 +113,6 @@ export default function Login() {
             </div>
           </div>
 
-          {/* Quick Demo Access Box */}
-          <div style={{ padding: 18, background: '#0F1714', borderRadius: 18, border: '1px solid #1B2923', display: 'flex', flexDirection: 'column', gap: 10, marginTop: 24 }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <span style={{ fontSize: 11, fontFamily: 'monospace', fontWeight: 800, color: '#FFFFFF' }}>Prototype Quick Access</span>
-              <span style={{ fontSize: 9, fontFamily: 'monospace', fontWeight: 800, color: '#00E599', background: 'rgba(0, 229, 153, 0.15)', padding: '2px 8px', borderRadius: 99, border: '1px solid rgba(0, 229, 153, 0.3)' }}>DEMO MODE</span>
-            </div>
-            <button
-              type="button"
-              onClick={handleDemoLogin}
-              style={{
-                width: '100%',
-                padding: '10px 16px',
-                borderRadius: 12,
-                fontSize: 12,
-                fontWeight: 800,
-                background: '#00E599',
-                color: '#000000',
-                border: 'none',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 8,
-                boxShadow: '0 0 15px rgba(0, 229, 153, 0.3)',
-              }}
-            >
-              <Zap size={14} /> One-Click Demo Sign In
-            </button>
-          </div>
         </div>
 
         {/* Right Form Side */}

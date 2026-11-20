@@ -3,7 +3,7 @@ import { motion } from 'framer-motion';
 import { ProfileAvatar } from './ProfileAvatar';
 import { ProfileIdentity } from './ProfileIdentity';
 import { ProfileStats } from './ProfileStats';
-import type { UserProfileData } from '../../../data/profileMockData';
+import type { UserProfileData } from '@/types/profile';
 
 interface ProfileHeroProps {
   user: UserProfileData['user'];

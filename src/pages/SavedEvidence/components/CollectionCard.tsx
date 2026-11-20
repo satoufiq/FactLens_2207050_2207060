@@ -1,7 +1,7 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import { Folder, FolderCheck } from 'lucide-react';
-import type { CollectionItem } from '../../../data/savedEvidenceMockData';
+import type { CollectionItem } from '@/types/savedEvidence';
 
 interface CollectionCardProps {
   collection: CollectionItem;

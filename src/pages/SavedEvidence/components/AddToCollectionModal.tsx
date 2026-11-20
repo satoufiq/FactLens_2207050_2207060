@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { FolderPlus, Check, X, Plus } from 'lucide-react';
-import type { SavedEvidenceItem, CollectionItem } from '../../../data/savedEvidenceMockData';
+import type { SavedEvidenceItem, CollectionItem } from '@/types/savedEvidence';
 
 interface AddToCollectionModalProps {
   isOpen: boolean;

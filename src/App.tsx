@@ -22,7 +22,7 @@ import ScamAlert from './pages/ScamAlert';
 import ScamResult from './pages/ScamResult';
 import ScamAwareness from './pages/ScamAwareness';
 import History from './pages/History';
-import ScanDetails from './pages/ScanDetails';
+import HistoryRedirect from './pages/HistoryRedirect';
 import SavedEvidence from './pages/SavedEvidence';
 import Settings from './pages/Settings';
 import Profile from './pages/Profile';
@@ -70,7 +70,7 @@ export default function App() {
                 <Route path="result/deepfake/:id" element={<DeepfakeResult />} />
                 <Route path="result/deepfake" element={<DeepfakeResult />} />
                 <Route path="history" element={<History />} />
-                <Route path="history/:id" element={<ScanDetails />} />
+                <Route path="history/:id" element={<HistoryRedirect />} />
                 <Route path="saved" element={<SavedEvidence />} />
                 <Route path="profile" element={<Profile />} />
                 <Route path="settings" element={<Settings />} />

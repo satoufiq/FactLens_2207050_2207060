@@ -2,14 +2,22 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useLanguage } from '../../context/LanguageContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
-import { SystemStorage } from '@/services/storage';
+import type { SavedEvidenceItem as StoredEvidenceItem } from '@/services/storage';
+import {
+  cachedSavedEvidence,
+  createCollection,
+  moveEvidence,
+  removeEvidence,
+  syncSavedEvidence,
+  type SavedEvidenceSnapshot,
+} from '@/services/savedEvidence';
 
 // Types
 import type {
   SavedEvidenceItem,
   CollectionItem,
   EvidenceRelationship
-} from '../../data/savedEvidenceMockData';
+} from '@/types/savedEvidence';
 
 // Import Subcomponents
 import { Breadcrumb } from './components/Breadcrumb';
@@ -28,8 +36,46 @@ import { EmptyEvidence } from './components/EmptyEvidence';
 import { NoSearchResults } from './components/NoSearchResults';
 import { EvidenceSkeleton } from './components/EvidenceSkeleton';
 import { Pagination } from './components/Pagination';
-import { SaveToast } from '../ScanDetails/components/SaveToast';
+import { SaveToast } from '@/components/common/SaveToast';
 import type { SortOption } from './components/SortMenu';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function toPageItem(e: StoredEvidenceItem): SavedEvidenceItem {
+  return {
+    id: e.id,
+    type: e.itemType ?? 'CLAIM_EVIDENCE',
+    title: e.title,
+    titleBn: e.titleBn ?? e.title,
+    description: e.snippet,
+    descriptionBn: e.snippetBn ?? e.snippet,
+    relationship: (e.relationship as EvidenceRelationship) || 'INSUFFICIENT',
+    source: e.sourceName,
+    sourceType: e.sourceType,
+    scanId: e.scanId,
+    savedAt: new Date(e.savedAt).toLocaleDateString(),
+    timestampRaw: e.savedAt,
+    collection: e.collection || '',
+    url: e.url,
+    confidenceScore: e.relevanceScore,
+    fullExplanation: e.snippet,
+    fullExplanationBn: e.snippetBn,
+  };
+}
+
+function toCollectionItem(name: string, idx: number): CollectionItem {
+  return {
+    id: `col-${idx + 1}`,
+    name,
+    nameBn: name,
+    count: 0,
+    color: '#2563EB',
+    bgClass: 'bg-blue-50 dark:bg-blue-950/40 border-blue-200/80 dark:border-blue-900/60',
+    iconBg: 'bg-blue-100 dark:bg-blue-900/60 text-blue-600 dark:text-blue-400',
+  };
+}
+
+const savedTime = (item: SavedEvidenceItem) => new Date(item.timestampRaw ?? 0).getTime();
 
 export const SavedEvidence: React.FC = () => {
   const { lang } = useLanguage();
@@ -42,6 +88,8 @@ export const SavedEvidence: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [evidenceList, setEvidenceList] = useState<SavedEvidenceItem[]>([]);
   const [collections, setCollections] = useState<CollectionItem[]>([]);
+  // Reference time for the date filters, fixed when the page opens.
+  const [openedAt] = useState(() => Date.now());
 
   // Search & Filters
   const [searchTerm, setSearchTerm] = useState('');
@@ -66,46 +114,35 @@ export const SavedEvidence: React.FC = () => {
   const [showCreateColModal, setShowCreateColModal] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  // Load real evidence from SystemStorage
+  // Saved items live on the server for a signed-in user; the cache shows first.
   useEffect(() => {
-    setIsLoading(true);
-    const rawSaved = SystemStorage.getSavedEvidence();
-    const mapped: SavedEvidenceItem[] = rawSaved.map((e) => ({
-      id: e.id,
-      type: 'CLAIM_EVIDENCE',
-      title: e.title,
-      titleBn: e.title,
-      description: e.snippet,
-      descriptionBn: e.snippet,
-      relationship: (e.relationship as EvidenceRelationship) || 'SUPPORTING',
-      source: e.sourceName,
-      sourceType: e.sourceType,
-      scanId: e.scanId,
-      savedAt: new Date(e.savedAt).toLocaleDateString(),
-      timestampRaw: e.savedAt,
-      collection: e.collection || 'Official Gazettes',
-      url: e.url,
-      confidenceScore: e.relevanceScore,
-      fullExplanation: e.snippet,
-    }));
-    setEvidenceList(mapped);
-
-    const distinctCols = SystemStorage.getCollections();
-    const colsMapped: CollectionItem[] = distinctCols.map((cName, idx) => {
-      const cnt = mapped.filter((m) => m.collection === cName).length;
-      return {
-        id: `col-${idx + 1}`,
-        name: cName,
-        nameBn: cName,
-        count: cnt,
-        color: '#2563EB',
-        bgClass: 'bg-blue-50 dark:bg-blue-950/40 border-blue-200/80 dark:border-blue-900/60',
-        iconBg: 'bg-blue-100 dark:bg-blue-900/60 text-blue-600 dark:text-blue-400'
-      };
-    });
-    setCollections(colsMapped);
-    setIsLoading(false);
+    let cancelled = false;
+    const apply = (snapshot: SavedEvidenceSnapshot) => {
+      setEvidenceList(snapshot.items.map(toPageItem));
+      setCollections(snapshot.collections.map((c, idx) => toCollectionItem(c.name, idx)));
+    };
+    (async () => {
+      setIsLoading(true);
+      apply(cachedSavedEvidence());
+      const snapshot = await syncSavedEvidence();
+      if (cancelled) return;
+      apply(snapshot);
+      setIsLoading(false);
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, [user]);
+
+  // Counts follow the items, so moving or removing one updates them.
+  const collectionsWithCounts = useMemo(
+    () =>
+      collections.map((c) => ({
+        ...c,
+        count: evidenceList.filter((item) => item.collection === c.name).length,
+      })),
+    [collections, evidenceList],
+  );
 
   const triggerToast = (msg: string) => {
     setToastMessage(msg);
@@ -113,7 +150,9 @@ export const SavedEvidence: React.FC = () => {
   };
 
   const handleToggleSave = (id: string) => {
-    SystemStorage.removeSavedEvidence(id);
+    void removeEvidence(id).then((ok) => {
+      if (!ok) triggerToast(isBn ? 'সার্ভার থেকে সরানো নিশ্চিত করা যায়নি' : 'The server did not confirm the removal');
+    });
     setEvidenceList((prev) => {
       const exists = prev.find((item) => item.id === id);
       if (exists) {
@@ -125,7 +164,8 @@ export const SavedEvidence: React.FC = () => {
   };
 
   const handleCreateCollection = (name: string) => {
-    SystemStorage.addCollection(name);
+    void createCollection(name);
+    if (collections.some((c) => c.name === name)) return;
     const newCol: CollectionItem = {
       id: `col-${Date.now()}`,
       name,
@@ -140,6 +180,10 @@ export const SavedEvidence: React.FC = () => {
   };
 
   const handleAssignCollection = (evidenceId: string, collectionName: string) => {
+    void moveEvidence(evidenceId, collectionName);
+    if (!collections.some((c) => c.name === collectionName)) {
+      setCollections((prev) => [...prev, toCollectionItem(collectionName, prev.length)]);
+    }
     setEvidenceList((prev) =>
       prev.map((item) => (item.id === evidenceId ? { ...item, collection: collectionName } : item))
     );
@@ -187,22 +231,24 @@ export const SavedEvidence: React.FC = () => {
 
     // Filter by Date Range
     if (filters.dateRange === 'TODAY') {
-      result = result.filter((item) => item.savedAt.includes('min') || item.savedAt.includes('hour'));
+      const midnight = new Date(openedAt);
+      midnight.setHours(0, 0, 0, 0);
+      result = result.filter((item) => savedTime(item) >= midnight.getTime());
     } else if (filters.dateRange === 'THIS_WEEK') {
-      result = result.filter((item) => !item.savedAt.includes('month'));
+      result = result.filter((item) => openedAt - savedTime(item) < 7 * DAY_MS);
     }
 
     // Sort items
     result.sort((a, b) => {
-      if (sortBy === 'recent') return a.id < b.id ? 1 : -1;
-      if (sortBy === 'oldest') return a.id > b.id ? 1 : -1;
+      if (sortBy === 'recent') return savedTime(b) - savedTime(a);
+      if (sortBy === 'oldest') return savedTime(a) - savedTime(b);
       if (sortBy === 'type') return a.type.localeCompare(b.type);
       if (sortBy === 'source') return a.source.localeCompare(b.source);
       return 0;
     });
 
     return result;
-  }, [evidenceList, searchTerm, activeCollection, filters, sortBy]);
+  }, [evidenceList, searchTerm, activeCollection, filters, sortBy, openedAt]);
 
   // Paginated subset
   const totalPages = Math.ceil(filteredList.length / pageSize) || 1;
@@ -284,7 +330,7 @@ export const SavedEvidence: React.FC = () => {
 
         {/* 5. Collections Section */}
         <CollectionsSection
-          collections={collections}
+          collections={collectionsWithCounts}
           activeCollection={activeCollection}
           onSelectCollection={(name) => {
             setActiveCollection(name);
@@ -344,7 +390,7 @@ export const SavedEvidence: React.FC = () => {
           isOpen={Boolean(addToCollectionTarget)}
           onClose={() => setAddToCollectionTarget(null)}
           evidence={addToCollectionTarget}
-          collections={collections}
+          collections={collectionsWithCounts}
           onAssignCollection={handleAssignCollection}
           onOpenCreateCollection={() => setShowCreateColModal(true)}
           isBn={isBn}

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { User, Edit2, Save } from 'lucide-react';
-import type { UserProfileData } from '../../../data/profileMockData';
+import type { UserProfileData } from '@/types/profile';
 
 interface PersonalInformationProps {
   user: UserProfileData['user'];

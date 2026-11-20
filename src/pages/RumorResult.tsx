@@ -28,7 +28,7 @@ import {
   downloadScanPdf,
   type ClaimVerifyResponse,
 } from '@/services/api';
-import { SystemStorage } from '@/services/storage';
+import { removeEvidence, saveEvidence } from '@/services/savedEvidence';
 
 interface LocationState {
   claimText?: string;
@@ -39,7 +39,7 @@ const scanStages = [
   { label: 'Ingesting claim & running Unicode normalization...', pct: 20 },
   { label: 'Running the BanglaVerify model...', pct: 45 },
   { label: 'Executing automated DDGS web search & SSRF URL validation...', pct: 70 },
-  { label: 'Extracting articles & Mamdani fuzzy logic decision synthesis...', pct: 100 },
+  { label: 'Extracting articles and deciding the verdict...', pct: 100 },
 ];
 
 export default function RumorResult() {
@@ -66,7 +66,10 @@ export default function RumorResult() {
 
   // Only a claim the user actually submitted -- never a sample.
   const claimText = state.claimText || cachedText || '';
-  const initialResult = state.verificationResult || cachedResult;
+  // A cached result is only used when it is the scan this address names.
+  const passedResult = state.verificationResult ?? null;
+  const initialResult =
+    passedResult ?? (cachedResult && cachedResult.scan_id === routeScanId ? cachedResult : null);
   const [liveResult, setLiveResult] = useState<ClaimVerifyResponse | null>(initialResult);
   // Service reachability and model availability are separate facts. The
   // Rumor Scanner is fully online while BanglaVerify is unregistered — it just
@@ -88,7 +91,7 @@ export default function RumorResult() {
     try {
       const ok = await downloadScanPdf(scanId, `FactLens_Scan_${scanId}.pdf`);
       if (!ok) {
-        alert('PDF Report Generation: Connecting to Rumour Verification Service... If running standalone, verify port 8002 or 8000.');
+        alert('The PDF report could not be downloaded. Check that the backend is running.');
       }
     } catch {
       alert('Error initiating PDF download.');
@@ -162,7 +165,9 @@ export default function RumorResult() {
     return () => {
       isMounted = false;
     };
-  }, [claimText, initialResult]);
+    // The scan is identified by its address; state only changes with it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routeScanId, location.key]);
 
   useEffect(() => {
     if (!isScanning) {
@@ -200,11 +205,12 @@ export default function RumorResult() {
     if (!isSaved) {
       if (themeConfig.evidence.length > 0) {
         themeConfig.evidence.forEach((ev) => {
-          SystemStorage.saveEvidence({
+          void saveEvidence({
             // Evidence rows are keyed by an integer in the database; saved
             // evidence is keyed by string.
             id: String(ev.id),
             scanId: themeConfig.scanId,
+            itemType: 'CLAIM_EVIDENCE',
             title: ev.title,
             sourceName: ev.publisher || ev.source_name || 'Web Source',
             sourceType: ev.source_type,
@@ -213,7 +219,7 @@ export default function RumorResult() {
             relationship: ev.stance || ev.relationship || 'NEUTRAL',
             snippet: ev.snippet || '',
             savedAt: new Date().toISOString(),
-            collection: 'Web & Gazette Evidence',
+            collection: '',
           });
         });
       } else {
@@ -223,6 +229,7 @@ export default function RumorResult() {
       }
       setIsSaved(true);
     } else {
+      themeConfig.evidence.forEach((ev) => void removeEvidence(String(ev.id)));
       setIsSaved(false);
     }
   };
@@ -240,6 +247,7 @@ export default function RumorResult() {
   const isDegraded = liveResult?.is_degraded ?? false;
   const degradedReasons = liveResult?.degraded_reason ?? [];
   const precedence = liveResult?.detail?.precedence;
+  const decidedByModel = precedence?.decided_by === 'model';
   const modelRun = liveResult?.model_runs?.find((r) => r.model_name === 'BanglaVerify');
 
   const themeConfig = {
@@ -249,9 +257,9 @@ export default function RumorResult() {
     title: liveResult?.title || (isSupported ? 'VERIFIED / SUPPORTED CLAIM' : isContradicted ? 'FALSE / CONTRADICTED CLAIM' : 'UNVERIFIED / INSUFFICIENT EVIDENCE'),
     titleBn: liveResult?.title_bn || (isSupported ? 'প্রাপ্ত প্রমাণে দাবিটি সমর্থিত' : isContradicted ? 'প্রাপ্ত প্রমাণে দাবিটি খণ্ডিত' : 'দাবিটি যাচাই করা যায়নি — যথেষ্ট প্রমাণ পাওয়া যায়নি'),
     displayLabel: isSupported
-      ? 'Supported by retrieved evidence'
+      ? decidedByModel ? 'The model reads this as genuine reporting' : 'Supported by retrieved evidence'
       : isContradicted
-        ? 'Contradicted by retrieved evidence'
+        ? decidedByModel ? 'The model reads this as fake news' : 'Contradicted by retrieved evidence'
         : isSuspicious
           ? 'No confirming evidence, and the wording resembles known false claims'
           : 'Insufficient evidence - this does not mean the claim is false',
@@ -259,15 +267,13 @@ export default function RumorResult() {
     explanationEn:
       liveResult?.explanation?.summary ||
       liveResult?.summary ||
-      'This verdict was produced from the retrieved evidence and the model prior, with evidence taking precedence.',
+      'No explanation was recorded for this scan.',
     explanationBn:
       liveResult?.explanation?.summary_bn ||
       liveResult?.summary_bn ||
-      'প্রাপ্ত প্রমাণ ও মডেলের পূর্বানুমান থেকে এই রায় তৈরি।',
-    gazetteId: 'FactLens evidence index',
+      'এই স্ক্যানের কোনো ব্যাখ্যা সংরক্ষিত নেই।',
     scanId: liveResult?.scan_id || '—',
-    // Which layer settled the verdict: evidence, the fuzzy engine, or the
-    // model prior when no evidence was found.
+    // Which layer settled the verdict.
     decidedBy: ({
       model: 'BanglaVerify model',
       'model+evidence': 'BanglaVerify model + web evidence',
@@ -289,9 +295,6 @@ export default function RumorResult() {
     modelReason: liveResult?.banglaverify?.reason ?? modelRun?.error_message ?? null,
     bertPrediction: liveResult?.detail?.model_prediction?.label ?? 'UNAVAILABLE',
     bertConfidence: liveResult?.detail?.model_prediction?.confidence ?? 0,
-    fuzzySupport: liveResult?.fuzzy_scores?.support_score ?? 50,
-    fuzzyContra: liveResult?.fuzzy_scores?.contradiction_score ?? 50,
-    fuzzyMargin: liveResult?.fuzzy_scores?.decision_margin ?? 0,
     webSearchPerformed: liveResult?.web_search?.performed ?? false,
     webQueries: liveResult?.web_search?.queries_executed ?? [],
     totalResults: liveResult?.web_search?.total_results ?? 0,
@@ -402,19 +405,6 @@ export default function RumorResult() {
           </button>
         </div>
       </motion.div>
-
-      {/* ── LIVE PIPELINE ARCHITECTURE BADGE ── */}
-      <div style={{ width: '100%', background: '#0A0F0D', border: '1px solid #1B2923', borderRadius: 16, padding: '10px 18px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          <Cpu size={16} style={{ color: '#00E599' }} />
-          <span style={{ fontSize: 12, fontFamily: 'monospace', color: '#FFFFFF', fontWeight: 700 }}>
-            Tri-Tier Verification: <span style={{ color: '#00E599' }}>BanglaBERT</span> + <span style={{ color: '#00D2C2' }}>DDGS Web Evidence</span> + <span style={{ color: '#FBBF24' }}>Mamdani Fuzzy FIS</span>
-          </span>
-        </div>
-        <span style={{ fontSize: 11, fontFamily: 'monospace', color: '#00D2C2' }}>
-          Scan ID: <strong style={{ color: '#FFFFFF' }}>{themeConfig.scanId}</strong>
-        </span>
-      </div>
 
       {/* ── FACTLENS ENGINE CONSOLE HERO FRAME ── */}
       <div style={{ width: '100%', maxWidth: 880, background: '#0A0F0D', border: '1px solid rgba(0, 229, 153, 0.35)', borderRadius: 24, boxShadow: '0 0 60px rgba(0, 229, 153, 0.15)', overflow: 'hidden', textAlign: 'left' }}>
@@ -621,7 +611,7 @@ export default function RumorResult() {
           {/* Tri-Branch Diagnostic Grid */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 16 }}>
             
-            {/* 1. BanglaBERT Local Stance Model Card */}
+            {/* 1. BanglaVerify */}
             <div style={{ background: '#0F1714', border: '1px solid #1B2923', borderRadius: 16, padding: 18, display: 'flex', flexDirection: 'column', gap: 10 }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -629,7 +619,7 @@ export default function RumorResult() {
                   <span style={{ fontSize: 11, fontFamily: 'monospace', color: '#00E599', fontWeight: 800 }}>BANGLAVERIFY v2</span>
                 </div>
                 <span style={{ fontSize: 10, fontFamily: 'monospace', color: '#8E9E97' }}>
-                  {themeConfig.modelMode === 'full' ? 'Headline + article' : themeConfig.modelMode === 'short' ? 'Short text' : 'BanglaBERT'}
+                  {themeConfig.modelMode === 'full' ? 'Headline + article' : themeConfig.modelMode === 'short' ? 'Short text' : ''}
                 </span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -666,7 +656,7 @@ export default function RumorResult() {
                 </p>
               )}
               <p style={{ fontSize: 10.5, color: '#8E9E97', margin: 0, lineHeight: 1.4, borderTop: '1px solid #1B2923', paddingTop: 8 }}>
-                Evaluates stylistic and structural rumor features; external primary evidence can override this signal.
+                Judges how the text is written. Clear evidence decides the verdict; without it, the model does when it is confident enough.
               </p>
             </div>
 
@@ -706,37 +696,34 @@ export default function RumorResult() {
                 </div>
               )}
               <p style={{ fontSize: 10.5, color: '#8E9E97', margin: 0, lineHeight: 1.4, borderTop: '1px solid #1B2923', paddingTop: 8 }}>
-                Trafilatura parsed HTML with strict SSRF defenses to prevent internal IP exposure.
+                Used when the model is not confident enough to decide alone.
               </p>
             </div>
 
-            {/* 3. Mamdani Fuzzy Inference Engine Card */}
+            {/* 3. What decided the verdict */}
             <div style={{ background: '#0F1714', border: '1px solid #1B2923', borderRadius: 16, padding: 18, display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <Sliders size={16} style={{ color: '#FBBF24' }} />
-                  <span style={{ fontSize: 11, fontFamily: 'monospace', color: '#FBBF24', fontWeight: 800 }}>FUZZY LOGIC FIS</span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Sliders size={16} style={{ color: '#FBBF24' }} />
+                <span style={{ fontSize: 11, fontFamily: 'monospace', color: '#FBBF24', fontWeight: 800 }}>DECISION</span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
+                <span style={{ fontSize: 12, color: '#E2E8E5' }}>Decided by:</span>
+                <span style={{ fontSize: 12, fontWeight: 800, color: '#FFFFFF', textAlign: 'right' }}>{themeConfig.decidedBy}</span>
+              </div>
+              {precedence?.weights?.model_decisive_bar != null && (
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span style={{ fontSize: 12, color: '#E2E8E5' }}>Without clear evidence, model decides at:</span>
+                  <span style={{ fontSize: 12, fontFamily: 'monospace', fontWeight: 800, color: '#FFFFFF' }}>{Math.round(precedence.weights.model_decisive_bar * 100)}%</span>
                 </div>
-                <span style={{ fontSize: 10, fontFamily: 'monospace', color: '#8E9E97' }}>Centroid Defuzz</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: 12, color: '#E2E8E5' }}>Support Score:</span>
-                <span style={{ fontSize: 12, fontFamily: 'monospace', fontWeight: 800, color: '#00E599' }}>
-                  {themeConfig.fuzzySupport}%
-                </span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: 12, color: '#E2E8E5' }}>Contradiction Score:</span>
-                <span style={{ fontSize: 12, fontFamily: 'monospace', fontWeight: 800, color: '#F87171' }}>
-                  {themeConfig.fuzzyContra}%
-                </span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: 12, color: '#E2E8E5' }}>Decision Margin:</span>
-                <span style={{ fontSize: 12, fontFamily: 'monospace', fontWeight: 800, color: '#FFFFFF' }}>
-                  {themeConfig.fuzzyMargin}%
-                </span>
-              </div>
+              )}
+              {precedence?.evidence_strength && (
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span style={{ fontSize: 12, color: '#E2E8E5' }}>Evidence for / against:</span>
+                  <span style={{ fontSize: 12, fontFamily: 'monospace', fontWeight: 800, color: '#FFFFFF' }}>
+                    {Math.round((precedence.evidence_strength.support_strength ?? 0) * 100)}% / {Math.round((precedence.evidence_strength.contradiction_strength ?? 0) * 100)}%
+                  </span>
+                </div>
+              )}
             </div>
 
           </div>
@@ -768,7 +755,7 @@ export default function RumorResult() {
                   </span>
                 </div>
                 <span style={{ fontSize: 10, fontFamily: 'monospace', color: '#8E9E97' }}>
-                  Authoritative Corroboration
+                  Says the same as the claim
                 </span>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -811,7 +798,7 @@ export default function RumorResult() {
                   </span>
                 </div>
                 <span style={{ fontSize: 10, fontFamily: 'monospace', color: '#8E9E97' }}>
-                  Authoritative Debunking
+                  Says the opposite
                 </span>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -882,7 +869,7 @@ export default function RumorResult() {
           <div style={{ background: '#080C0B', border: '1px solid #1B2923', borderRadius: 14, padding: '14px 18px', display: 'flex', alignItems: 'center', gap: 12 }}>
             <HelpCircle size={16} style={{ color: '#FBBF24', flexShrink: 0 }} />
             <p style={{ fontSize: 11.5, color: '#8E9E97', margin: 0, lineHeight: 1.5 }}>
-              <strong>Epistemic Notice:</strong> FactLens evaluates claims by analyzing available public gazettes, institutional releases, and reputable news outlets. It indicates evidentiary confidence, not absolute metaphysical truth.
+              <strong>Note:</strong> This is a model's reading and the news found at the time of the scan. It can be wrong; check the sources before sharing.
             </p>
           </div>
 
@@ -890,7 +877,7 @@ export default function RumorResult() {
           <div style={{ background: '#0F1714', border: '1px solid #1B2923', borderRadius: 18, padding: 20, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 16 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: '#8E9E97', fontFamily: 'monospace' }}>
               <FileText size={16} style={{ color: '#00E599' }} />
-              <span>Reference Index: <strong style={{ color: '#FFFFFF' }}>{themeConfig.gazetteId}</strong></span>
+              <span>Scan ID: <strong style={{ color: '#FFFFFF' }}>{themeConfig.scanId}</strong></span>
             </div>
 
             <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
