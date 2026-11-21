@@ -2,7 +2,7 @@ import React from 'react';
 import { motion } from 'framer-motion';
 import { Activity, SearchCheck, ShieldAlert, Image as ImageIcon } from 'lucide-react';
 import { ActivityChart } from './ActivityChart';
-import type { UserProfileData } from '../../../data/profileMockData';
+import type { UserProfileData } from '@/types/profile';
 
 interface VerificationActivityProps {
   activity: UserProfileData['activity'];

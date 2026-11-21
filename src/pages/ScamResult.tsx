@@ -28,6 +28,7 @@ import {
   type ScanStatus,
 } from '@/services/api';
 import { SystemStorage, type ScanRecord } from '@/services/storage';
+import { removeEvidence, saveEvidence } from '@/services/savedEvidence';
 
 const URL_RE = /((?:https?:\/\/|www\.)[^\s<>"')]+)/gi;
 
@@ -36,13 +37,6 @@ const RISK_LABEL_BN: Record<string, string> = {
   'Medium Risk': 'মাঝারি ঝুঁকি',
   'Low Risk': 'নিম্ন ঝুঁকি',
   'Promotional message': 'প্রচারমূলক বার্তা',
-};
-
-const SEVERITY_LABEL: Record<string, [string, string]> = {
-  CRITICAL: ['গুরুতর', 'Critical'],
-  HIGH: ['উচ্চ', 'High'],
-  MEDIUM: ['মাঝারি', 'Medium'],
-  LOW: ['নিম্ন', 'Low'],
 };
 
 const LINK_RE = /(?:https?:\/\/|www\.)[^\s<>"')]+/gi;
@@ -236,6 +230,7 @@ export const ScamResult: React.FC = () => {
   const noVerdict =
     !!liveResult &&
     (!liveResult.risk_level ||
+      !liveResult.probabilities ||
       liveResult.risk_level === 'UNABLE_TO_ANALYZE' ||
       ['FAILED', 'TIMEOUT', 'AWAITING_INPUT'].includes(liveResult.status));
 
@@ -465,21 +460,23 @@ export const ScamResult: React.FC = () => {
   const toggleSave = () => {
     const key = `ev-${r.scan_id}`;
     if (isSaved) {
-      SystemStorage.removeSavedEvidence(key);
+      void removeEvidence(key);
       setIsSaved(false);
       setToast(isBn ? 'সংরক্ষণ থেকে সরানো হয়েছে' : 'Removed from saved');
       return;
     }
-    SystemStorage.saveEvidence({
+    void saveEvidence({
       id: key,
       scanId: r.scan_id,
+      itemType: 'SCAM_SIGNAL',
       title: rawInput.length > 90 ? `${rawInput.slice(0, 87)}…` : rawInput,
       sourceName: `Scam Alert · ${labelEn}`,
       sourceType: 'Scam scan',
       url: `/app/result/scam/${r.scan_id}`,
-      relevanceScore: Math.round((probs.smish ?? 0) * 100),
-      relationship: 'NEUTRAL',
+      relevanceScore: Math.round((r.confidence ?? 0) * 100),
+      relationship: isHighRisk || isMedRisk ? 'RISK_INDICATOR' : 'NEUTRAL',
       snippet: r.summary ?? '',
+      snippetBn: r.summary_bn ?? undefined,
       savedAt: new Date().toISOString(),
       collection: 'Scam Alert',
     });
@@ -603,8 +600,7 @@ export const ScamResult: React.FC = () => {
             <p className={`text-[11px] font-mono font-black uppercase tracking-widest ${accentText}`}>
               {isBn ? 'ScamNet-BN মূল্যায়ন' : 'ScamNet-BN assessment'}
             </p>
-            {(
-              [
+            {([
                 ['smish', isBn ? 'স্ক্যাম (স্মিশিং)' : 'Scam (smishing)', 'bg-red-500', 'text-red-500'],
                 ['promo', isBn ? 'প্রচারমূলক' : 'Promotional', 'bg-amber-400', 'text-amber-500'],
                 ['normal', isBn ? 'সাধারণ' : 'Normal', 'bg-emerald-500', 'text-emerald-500'],
@@ -651,7 +647,6 @@ export const ScamResult: React.FC = () => {
           ) : (
             <ul className="space-y-2.5">
               {indicators.map((ind) => {
-                const high = ind.severity === 'HIGH' || ind.severity === 'CRITICAL';
                 return (
                   <li
                     key={ind.id}
@@ -660,19 +655,6 @@ export const ScamResult: React.FC = () => {
                     }`}
                   >
                     <span>{isBn ? ind.description_bn ?? ind.description : ind.description}</span>
-                    <span
-                      className={`shrink-0 text-[10px] font-mono font-black px-2 py-0.5 rounded uppercase ${
-                        high
-                          ? isLight
-                            ? 'bg-red-100 text-red-800'
-                            : 'bg-red-500/20 text-red-400'
-                          : isLight
-                            ? 'bg-amber-100 text-amber-900'
-                            : 'bg-amber-500/20 text-amber-300'
-                      }`}
-                    >
-                      {(SEVERITY_LABEL[ind.severity] ?? [ind.severity, ind.severity])[isBn ? 0 : 1]}
-                    </span>
                   </li>
                 );
               })}

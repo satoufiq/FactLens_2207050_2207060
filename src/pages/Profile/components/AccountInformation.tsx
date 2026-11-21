@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Server, Copy, Check } from 'lucide-react';
 import { useLanguage } from '../../../context/LanguageContext';
-import type { UserProfileData } from '../../../data/profileMockData';
+import type { UserProfileData } from '@/types/profile';
 
 interface AccountInformationProps {
   user: UserProfileData['user'];

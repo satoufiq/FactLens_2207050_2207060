@@ -3,7 +3,7 @@ import { motion } from 'framer-motion';
 import { Plus, Layers } from 'lucide-react';
 import { CollectionCard } from './CollectionCard';
 import { NewCollectionModal } from './NewCollectionModal';
-import type { CollectionItem } from '../../../data/savedEvidenceMockData';
+import type { CollectionItem } from '@/types/savedEvidence';
 
 interface CollectionsSectionProps {
   collections: CollectionItem[];

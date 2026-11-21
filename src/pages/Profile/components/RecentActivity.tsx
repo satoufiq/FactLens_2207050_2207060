@@ -2,7 +2,9 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { SearchCheck, ShieldAlert, Image as ImageIcon, ArrowRight } from 'lucide-react';
-import type { UserProfileData } from '../../../data/profileMockData';
+import type { UserProfileData } from '@/types/profile';
+import { imageLabel } from '@/services/imageLabels';
+import { resultRoute } from '@/services/scanHistory';
 
 interface RecentActivityItemProps {
   item: UserProfileData['recentActivity'][0];
@@ -30,17 +32,31 @@ export const RecentActivityItem: React.FC<RecentActivityItemProps> = ({
   };
 
   const getResultBadge = () => {
+    const neutral = 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200';
+    if (item.type === 'IMAGE') {
+      const label = imageLabel(item.result);
+      return {
+        label: isBn ? label.shortBn : label.shortEn,
+        bg: label.tone === 'purple'
+          ? 'bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border-purple-200'
+          : neutral,
+      };
+    }
     switch (item.result) {
       case 'UNVERIFIED':
         return { label: isBn ? 'অসমর্থিত' : 'UNVERIFIED', bg: 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200' };
       case 'HIGH_RISK':
         return { label: isBn ? 'উচ্চ ঝুঁকি' : 'HIGH RISK', bg: 'bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300 border-red-200' };
-      case 'LIKELY_AUTHENTIC':
       case 'SUPPORTED':
-        return { label: isBn ? 'সত্যতা প্রমাণিত' : 'AUTHENTIC', bg: 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200' };
+        return { label: isBn ? 'সমর্থিত' : 'SUPPORTED', bg: 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200' };
+      case 'MEDIUM_RISK':
+        return { label: isBn ? 'মাঝারি ঝুঁকি' : 'MEDIUM RISK', bg: 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200' };
+      case 'LOW_RISK':
+        return { label: isBn ? 'কম ঝুঁকি' : 'LOW RISK', bg: 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200' };
       case 'CONTRADICTED':
-      default:
         return { label: isBn ? 'ভুয়া প্রমাণিত' : 'CONTRADICTED', bg: 'bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300 border-red-200' };
+      default:
+        return { label: String(item.result).replace(/_/g, ' '), bg: neutral };
     }
   };
 
@@ -52,7 +68,7 @@ export const RecentActivityItem: React.FC<RecentActivityItemProps> = ({
       animate={{ opacity: 1, x: 0 }}
       transition={{ duration: 0.3, delay: 0.1 * index }}
       whileHover={{ x: 3 }}
-      onClick={() => navigate(`/app/history/${item.scanId}`)}
+      onClick={() => navigate(resultRoute(item.type, item.scanId))}
       className="p-3.5 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200/60 dark:border-slate-800 transition-all cursor-pointer flex items-center justify-between gap-3 text-xs md:text-sm"
     >
       <div className="flex items-center gap-3 truncate">

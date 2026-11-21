@@ -175,7 +175,7 @@ export default function Register() {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 12 }}>
               {[
                 { num: '01', title: 'Keep your scan history', desc: 'Revisit previous rumor, scam, and image checks.' },
-                { num: '02', title: 'Review evidence', desc: 'Keep useful gazettes and source specs organized.' },
+                { num: '02', title: 'Review evidence', desc: 'Keep useful results and sources organized.' },
                 { num: '03', title: 'Workspace continuity', desc: 'Access your verification workspace anytime.' },
               ].map((step, i) => (
                 <div key={i} style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>

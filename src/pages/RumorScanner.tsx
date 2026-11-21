@@ -1,9 +1,8 @@
 import { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { FileText, Upload, Link as LinkIcon, ArrowRight, CheckCircle, Zap, ShieldCheck, Radar } from 'lucide-react';
+import { FileText, Upload, Link as LinkIcon, ArrowRight, CheckCircle, Zap } from 'lucide-react';
 import UploadZone from '@/components/scanner/UploadZone';
-import EvidenceTabCanvas from '@/components/zebeyond/EvidenceTabCanvas';
 import { useLanguage } from '../context/LanguageContext';
 
 export default function RumorScanner() {
@@ -24,7 +23,6 @@ export default function RumorScanner() {
   const [text, setText] = useState(initialText);
   const [url, setUrl] = useState('');
   const [file, setFile] = useState<File | null>(null);
-  const [loading, setLoading] = useState(false);
 
   const isReady = (mode === 'text' && text.trim().length > 3) ||
     (mode === 'image' && file !== null) ||
@@ -32,11 +30,9 @@ export default function RumorScanner() {
 
   const analyze = () => {
     if (!isReady) return;
-    setLoading(true);
-    setTimeout(() => {
-      if (mode === 'image') navigate('/app/ocr-review', { state: { file } });
-      else navigate('/app/rumor/processing', { state: { claimText: text || url } });
-    }, 600);
+    if (mode === 'image') navigate('/app/ocr-review', { state: { file } });
+    else if (mode === 'url') navigate('/app/rumor/processing', { state: { claimText: url, inputUrl: url, sourceFormat: 'URL' } });
+    else navigate('/app/rumor/processing', { state: { claimText: text } });
   };
 
   return (
@@ -52,22 +48,14 @@ export default function RumorScanner() {
                 {t('দাবি যাচাইকরণ — ইঞ্জিন ০১', 'CLAIM VERIFICATION — MODULE 01')}
               </div>
               <h1 style={{ fontSize: 26, fontWeight: 900, color: '#fff', margin: 0 }}>{t('গুজব ও দাবি স্ক্যানার', 'Rumor / Claim Scanner')}</h1>
-              <p style={{ fontSize: 13.5, color: '#00D2C2', marginTop: 6, fontFamily: '"Noto Sans Bengali", sans-serif' }}>{t('সন্দেহজনক সংবাদ বা ভাইরাল পোস্টের সত্যতা সরকারি গেজেটের সাহায্যে নিশ্চিত করুন।', 'Verify claims against Ministry gazettes, university notices, and press archives using BanglaBERT NLP.')}</p>
-            </div>
-            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-              {[{ v: '5', l: t('পাইপলাইন ধাপ', 'Pipeline Stages') }, { v: '48', l: t('প্রমাণ উৎস', 'Evidence Sources') }, { v: '99.4%', l: t('নির্ভুলতা', 'Accuracy') }].map((s, i) => (
-                <div key={i} style={{ background: '#060A09', border: '1px solid #1B2923', borderRadius: 12, padding: '10px 16px', textAlign: 'center' }}>
-                  <div style={{ fontSize: 18, fontWeight: 900, color: '#fff', fontFamily: 'monospace' }}>{s.v}</div>
-                  <div style={{ fontSize: 10, color: '#8E9E97', textTransform: 'uppercase', marginTop: 2 }}>{s.l}</div>
-                </div>
-              ))}
+              <p style={{ fontSize: 13.5, color: '#00D2C2', marginTop: 6, fontFamily: '"Noto Sans Bengali", sans-serif' }}>{t('BanglaVerify মডেল এবং ওয়েবে পাওয়া সংবাদ দিয়ে দাবি যাচাই করুন।', 'Check a claim with the BanglaVerify model, backed by news articles found on the web.')}</p>
             </div>
           </div>
         </div>
       </motion.div>
 
       {/* Main Grid */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 320px', gap: 20, alignItems: 'start' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 20, alignItems: 'start' }}>
 
         {/* Input Panel */}
         <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}>
@@ -120,7 +108,7 @@ export default function RumorScanner() {
                       onClick={() => setText(t('আগামীকাল দেশের সব বিশ্ববিদ্যালয় বন্ধ থাকবে।', 'All universities in the country will be closed tomorrow.'))}
                       style={{ fontSize: 11, color: '#00E599', background: 'transparent', border: 'none', cursor: 'pointer', fontWeight: 600 }}
                     >
-                      ↗ {t('ডেমো পোস্ট লোড করুন', 'Load demo claim')}
+                      ↗ {t('উদাহরণ দাবি লোড করুন', 'Load example claim')}
                     </button>
                   </div>
                   <textarea
@@ -196,122 +184,30 @@ export default function RumorScanner() {
             {/* Analyze button */}
             <button
               onClick={analyze}
-              disabled={!isReady || loading}
+              disabled={!isReady}
               style={{
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: 10,
                 padding: '15px 24px',
-                background: isReady && !loading ? '#00E599' : '#1B2923',
-                color: isReady && !loading ? '#040A07' : '#5A6E64',
+                background: isReady ? '#00E599' : '#1B2923',
+                color: isReady ? '#040A07' : '#5A6E64',
                 border: 'none',
                 borderRadius: 40,
                 fontSize: 14,
                 fontWeight: 800,
-                cursor: isReady && !loading ? 'pointer' : 'not-allowed',
+                cursor: isReady ? 'pointer' : 'not-allowed',
                 transition: 'all 0.2s',
-                boxShadow: isReady && !loading ? '0 0 24px rgba(0,229,153,0.3)' : 'none',
+                boxShadow: isReady ? '0 0 24px rgba(0,229,153,0.3)' : 'none',
               }}
             >
-              {loading ? (
-                <>
-                  <div style={{ width: 16, height: 16, border: '2px solid #040A0740', borderTop: '2px solid #040A07', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
-                  Initializing BanglaBERT Analysis...
-                </>
-              ) : (
-                <><Zap size={17} /> Verify Claim Against Evidence <ArrowRight size={17} /></>
-              )}
+              <Zap size={17} /> {t('দাবি যাচাই করুন', 'Check claim')} <ArrowRight size={17} />
             </button>
           </div>
         </motion.div>
 
-        {/* Gazette Scope Radar Sweep HUD Panel */}
-        <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }}>
-          <div style={{ background: '#0F1714', border: '1px solid #1B2923', borderRadius: 18, padding: '24px 20px', display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingBottom: 12, borderBottom: '1px solid #1B2923' }}>
-              <span style={{ fontSize: 12, fontWeight: 700, color: '#00E599', textTransform: 'uppercase', letterSpacing: '0.1em', fontFamily: 'monospace' }}>
-                {t('গেজেট আর্কাইভ স্কোপ', 'GAZETTE ARCHIVE SCOPE')}
-              </span>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 10, fontWeight: 700, color: '#00E599', fontFamily: 'monospace', background: 'rgba(0,229,153,0.1)', border: '1px solid rgba(0,229,153,0.3)', borderRadius: 20, padding: '3px 10px' }}>
-                <Radar size={12} className="animate-spin" />
-                {t('স্কোপ সক্রিয়', 'SCOPE ACTIVE')}
-              </div>
-            </div>
-
-            {/* ── GAZETTE SCOPE RADAR SWEEP ANIMATION ── */}
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16, padding: '20px 10px', background: '#060A09', borderRadius: 16, border: '1px solid rgba(0,229,153,0.35)', position: 'relative', overflow: 'hidden' }}>
-              
-              {/* Circular Radar Scope Viewport */}
-              <div style={{ position: 'relative', width: 180, height: 180, borderRadius: '50%', background: '#0A0F0D', border: '2px solid rgba(0,229,153,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', boxShadow: '0 0 30px rgba(0,229,153,0.15)' }}>
-                
-                {/* Concentric Radar Rings */}
-                <div style={{ position: 'absolute', width: 130, height: 130, borderRadius: '50%', border: '1px dashed rgba(0,229,153,0.3)' }} />
-                <div style={{ position: 'absolute', width: 80, height: 80, borderRadius: '50%', border: '1px dashed rgba(0,229,153,0.4)' }} />
-                <div style={{ position: 'absolute', width: 30, height: 30, borderRadius: '50%', border: '1px solid rgba(0,229,153,0.6)' }} />
-
-                {/* Crosshairs */}
-                <div style={{ position: 'absolute', width: '100%', height: 1, background: 'rgba(0,229,153,0.2)' }} />
-                <div style={{ position: 'absolute', height: '100%', width: 1, background: 'rgba(0,229,153,0.2)' }} />
-
-                {/* 360-Degree Rotating Radar Sweep Blade */}
-                <motion.div
-                  style={{
-                    position: 'absolute',
-                    width: '50%',
-                    height: '50%',
-                    top: 0,
-                    right: 0,
-                    transformOrigin: 'bottom left',
-                    background: 'conic-gradient(from 0deg at 0% 100%, rgba(0,229,153,0.45) 0deg, rgba(0,210,194,0.15) 45deg, transparent 90deg)',
-                    borderLeft: '2px solid #00E599',
-                  }}
-                  animate={{ rotate: 360 }}
-                  transition={{ duration: 2, repeat: Infinity, ease: 'linear' }}
-                />
-
-                {/* Blinking Evidence Pings on Scope */}
-                <div style={{ position: 'absolute', top: 40, left: 50, width: 8, height: 8, borderRadius: '50%', background: '#00E599', boxShadow: '0 0 10px #00E599', animation: 'ping 1.2s cubic-bezier(0, 0, 0.2, 1) infinite' }} />
-                <div style={{ position: 'absolute', bottom: 45, right: 40, width: 6, height: 6, borderRadius: '50%', background: '#00D2C2', boxShadow: '0 0 8px #00D2C2' }} />
-              </div>
-
-              {/* Status Info */}
-              <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, fontFamily: 'monospace', color: '#00E599', fontWeight: 700 }}>
-                  <span>{t('পিআইডি গেজেট ম্যাচিং...', 'PID GAZETTE MATCHING...')}</span>
-                  <span>{loading ? '84%' : '100%'}</span>
-                </div>
-                <div style={{ height: 6, background: '#1B2923', borderRadius: 99, overflow: 'hidden' }}>
-                  <motion.div style={{ height: '100%', background: 'linear-gradient(90deg, #00D2C2, #00E599)', borderRadius: 99 }} animate={{ width: loading ? '84%' : '100%' }} />
-                </div>
-              </div>
-
-            </div>
-
-            <div style={{ background: 'rgba(0,229,153,0.06)', border: '1px solid rgba(0,229,153,0.2)', borderRadius: 12, padding: '14px 16px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-                <ShieldCheck size={14} color="#00E599" />
-                <span style={{ fontSize: 12, fontWeight: 700, color: '#fff' }}>{t('অফিসিয়াল প্রমাণ গ্যারান্টি', 'Official Evidence Guarantee')}</span>
-              </div>
-              <p style={{ fontSize: 11.5, color: '#8E9E97', lineHeight: 1.5 }}>
-                {t('সমস্ত রায়ে সরকারি গেজেট পৃষ্ঠা নম্বর ও সংবাদপত্র আর্কাইভ সংযোগ প্রদান করা হয়।', 'All verdicts cite specific gazette page numbers and article archive links for full auditability.')}
-              </p>
-            </div>
-          </div>
-        </motion.div>
       </div>
-
-      {/* Evidence Sources */}
-      <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }}>
-        <div style={{ paddingTop: 4, borderTop: '1px solid #1B2923' }}>
-          <div style={{ marginBottom: 16 }}>
-            <div style={{ fontSize: 10, fontWeight: 700, color: '#00E599', textTransform: 'uppercase', letterSpacing: '0.1em', fontFamily: 'monospace', marginBottom: 4 }}>EVIDENCE REPOSITORIES</div>
-            <h3 style={{ fontSize: 20, fontWeight: 800, color: '#fff', margin: 0 }}>Official Archives & Sources</h3>
-            <p style={{ fontSize: 13, color: '#8E9E97', marginTop: 4 }}>Click to explore the official archives connected to FactLens.</p>
-          </div>
-          <EvidenceTabCanvas />
-        </div>
-      </motion.div>
 
     </div>
   );

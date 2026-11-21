@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import { errorDetailText } from '@/services/api';
 
 export type UserRole = 'ROLE_ANALYST' | 'ROLE_VERIFIER' | 'ROLE_ADMIN';
 
@@ -111,7 +112,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       if (!response.ok) {
         const errData = await response.json().catch(() => ({}));
-        const detail = errData.detail || 'Authentication failed. Please check your credentials.';
+        const detail = errorDetailText(errData.detail) || 'Authentication failed. Please check your credentials.';
         throw new Error(detail);
       }
 
@@ -160,7 +161,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       if (!response.ok) {
         const errData = await response.json().catch(() => ({}));
-        const detail = errData.detail || 'Registration failed. Email may already be registered.';
+        const detail = errorDetailText(errData.detail) || 'Registration failed. Email may already be registered.';
         throw new Error(detail);
       }
 

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -22,7 +22,10 @@ import {
 import { useLanguage } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
-import { SystemStorage, type ScanRecord } from '@/services/storage';
+import type { ScanRecord } from '@/services/storage';
+import { useScanHistory } from '@/hooks/useScanHistory';
+import { resultRoute } from '@/services/scanHistory';
+import { imageLabel, isImageAssessment } from '@/services/imageLabels';
 
 export type ScanType = 'RUMOR' | 'SCAM' | 'IMAGE';
 export type ScanResultStatus = 
@@ -32,6 +35,8 @@ export type ScanResultStatus =
   | 'HIGH_RISK' 
   | 'MEDIUM_RISK'
   | 'LOW_RISK'
+  | 'NO_AI_SIGNS'
+  | 'UNCERTAIN'
   | 'LIKELY_AUTHENTIC' 
   | 'POSSIBLE_MANIPULATION' 
   | 'LIKELY_AI_GENERATED' 
@@ -50,15 +55,31 @@ export interface ScanHistoryItem {
   preview: string;
 }
 
+function historyStatus(scan: ScanRecord): ScanHistoryItem['status'] {
+  switch (scan.lifecycleStatus) {
+    case 'PENDING':
+    case 'PROCESSING':
+      return 'PROCESSING';
+    case 'PARTIAL':
+      return 'PARTIAL';
+    case 'FAILED':
+    case 'TIMEOUT':
+    case 'AWAITING_INPUT':
+      return 'FAILED';
+    default:
+      return 'COMPLETED';
+  }
+}
+
 function mapScanToHistoryItem(scan: ScanRecord): ScanHistoryItem {
   return {
     id: scan.id,
     title: scan.title,
     titleBn: scan.summaryBn || scan.title,
     type: scan.type,
-    inputType: scan.inputUrl ? 'URL' : 'TEXT',
+    inputType: scan.type === 'IMAGE' ? 'IMAGE' : scan.inputUrl ? 'URL' : 'TEXT',
     result: (scan.result as unknown as ScanResultStatus) || 'UNVERIFIED',
-    status: 'COMPLETED',
+    status: historyStatus(scan),
     createdAt: scan.createdAt,
     timestamp: new Date(scan.createdAt).toLocaleDateString(),
     preview: scan.inputText || scan.summary,
@@ -74,13 +95,10 @@ export const History: React.FC = () => {
   const { user } = useAuth();
 
   // Data & State
-  const [historyList, setHistoryList] = useState<ScanHistoryItem[]>(() => {
-    return SystemStorage.getScans().map(mapScanToHistoryItem);
-  });
-
-  useEffect(() => {
-    setHistoryList(SystemStorage.getScans().map(mapScanToHistoryItem));
-  }, [user]);
+  // Backend history for the signed-in user, cached in the browser.
+  const { scans, remove: removeScan } = useScanHistory(user?.id ?? null);
+  const historyList: ScanHistoryItem[] = scans.map(mapScanToHistoryItem);
+  const [openedAt] = useState(() => Date.now());
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedType, setSelectedType] = useState<string>('ALL');
   const [selectedResult, setSelectedResult] = useState<string>('ALL');
@@ -96,6 +114,7 @@ export const History: React.FC = () => {
 
   // Dynamic stat counters from actual list
   const totalCount = historyList.length;
+  const thisWeekCount = historyList.filter((i) => openedAt - new Date(i.createdAt).getTime() < 7 * 86400000).length;
   const rumorCount = historyList.filter((i) => i.type === 'RUMOR').length;
   const scamCount = historyList.filter((i) => i.type === 'SCAM').length;
   const imageCount = historyList.filter((i) => i.type === 'IMAGE').length;
@@ -114,10 +133,17 @@ export const History: React.FC = () => {
 
   const handleDeleteItem = (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    SystemStorage.deleteScan(id);
-    setHistoryList((prev) => prev.filter((item) => item.id !== id));
     setActiveMenuId(null);
-    triggerToast(isBn ? 'রেকর্ড সফলভাবে মুছে ফেলা হয়েছে' : 'Scan record removed from history');
+    const type = historyList.find((item) => item.id === id)?.type ?? 'RUMOR';
+    void removeScan(id, type).then((confirmed) =>
+      triggerToast(
+        confirmed
+          ? isBn ? 'রেকর্ড সফলভাবে মুছে ফেলা হয়েছে' : 'Scan deleted'
+          : isBn
+            ? 'এই ডিভাইস থেকে মুছে ফেলা হয়েছে; সার্ভার থেকে মোছা নিশ্চিত করা যায়নি'
+            : 'Removed from this device; the server did not confirm the deletion',
+      ),
+    );
   };
 
   // Filter & Search logic
@@ -153,11 +179,15 @@ export const History: React.FC = () => {
       case 'HIGH_RISK':
         return { label: '🚨 HIGH RISK', bg: 'bg-red-50 text-red-700 border-red-200 dark:bg-red-950/40 dark:text-red-300 dark:border-red-500/40' };
       case 'LIKELY_AUTHENTIC':
-        return { label: '✓ AUTHENTIC', bg: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-500/40' };
+        return { label: imageLabel(result).shortEn, bg: 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-900 dark:text-slate-300 dark:border-slate-800' };
+      case 'NO_AI_SIGNS':
+        return { label: imageLabel(result).shortEn, bg: 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-500/40' };
+      case 'UNCERTAIN':
+        return { label: imageLabel(result).shortEn, bg: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-500/40' };
       case 'POSSIBLE_MANIPULATION':
-        return { label: '⚠ MANIPULATION', bg: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-500/40' };
+        return { label: imageLabel(result).shortEn, bg: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-500/40' };
       case 'LIKELY_AI_GENERATED':
-        return { label: '✦ AI GENERATED', bg: 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/40 dark:text-purple-300 dark:border-purple-500/40' };
+        return { label: imageLabel(result).shortEn, bg: 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/40 dark:text-purple-300 dark:border-purple-500/40' };
       case 'UNABLE_TO_ANALYZE':
       default:
         return { label: '— UNABLE', bg: 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-900 dark:text-slate-300 dark:border-slate-800' };
@@ -176,7 +206,7 @@ export const History: React.FC = () => {
   };
 
   const getScanTargetRoute = (item: ScanHistoryItem) => {
-    return `/app/history/${item.id}`;
+    return resultRoute(item.type, item.id);
   };
 
   return (
@@ -303,7 +333,7 @@ export const History: React.FC = () => {
             {counts.total}
           </div>
           <p className="text-[11px] text-emerald-600 dark:text-emerald-400 font-mono font-bold">
-            +6 scans this week
+            {`+${thisWeekCount} scans this week`}
           </p>
         </motion.div>
 
@@ -516,7 +546,7 @@ export const History: React.FC = () => {
                 {/* Filter 2: Result Outcome */}
                 <div className="space-y-2">
                   <span className="text-gray-400 font-bold uppercase block">RESULT CATEGORY</span>
-                  {['ALL', 'SUPPORTED', 'UNVERIFIED', 'HIGH_RISK', 'POSSIBLE_MANIPULATION', 'LIKELY_AUTHENTIC'].map((r) => (
+                  {['ALL', 'SUPPORTED', 'UNVERIFIED', 'HIGH_RISK', 'LIKELY_AI_GENERATED', 'UNCERTAIN', 'NO_AI_SIGNS'].map((r) => (
                     <label key={r} className="flex items-center gap-2 cursor-pointer font-bold">
                       <input
                         type="radio"
@@ -525,7 +555,7 @@ export const History: React.FC = () => {
                         onChange={() => setSelectedResult(r)}
                         className="text-blue-600"
                       />
-                      <span>{r.replace('_', ' ')}</span>
+                      <span>{isImageAssessment(r) ? imageLabel(r).shortEn : r.replace('_', ' ')}</span>
                     </label>
                   ))}
                 </div>
@@ -695,7 +725,7 @@ export const History: React.FC = () => {
                     {/* Col 4: Time & Action Menu */}
                     <div className="col-span-2 flex items-center justify-between md:justify-end gap-3 w-full md:w-auto">
                       <span className="text-xs font-mono text-gray-500">
-                        {item.createdAt}
+                        {new Date(item.createdAt).toLocaleString()}
                       </span>
 
                       <div className="relative" onClick={(e) => e.stopPropagation()}>

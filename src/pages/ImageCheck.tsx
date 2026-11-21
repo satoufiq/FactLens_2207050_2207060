@@ -12,14 +12,11 @@ import {
   Sparkles,
   AlertTriangle,
   RefreshCw,
-  FileImage,
-  X,
-  ChevronDown,
-  ChevronUp
+  X
 } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
-import { imageCheckMockData, type ImageCheckData } from '../data/imageCheckMockData';
+import type { ImageCheckData } from '@/types/imageCheck';
 
 export const ImageCheck: React.FC = () => {
   const { lang } = useLanguage();
@@ -31,9 +28,8 @@ export const ImageCheck: React.FC = () => {
   // File & Workspace state
   const [fileState, setFileState] = useState<ImageCheckData | null>(null);
   const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null);
-  // The raw File is what Image Check actually analyzes. The metadata panel
-  // below is a preview built in the browser; the real EXIF, noise,
-  // compression and frequency analysis runs server-side on these bytes.
+  // The raw File is what Image Check analyzes, byte for byte. It must not be
+  // resized or re-encoded here: that destroys the traces ImageAuth relies on.
   const [rawFile, setRawFile] = useState<File | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [validationState, setValidationState] = useState<'IDLE' | 'CHECKING' | 'READY' | 'ERROR_FORMAT' | 'ERROR_SIZE'>('IDLE');
@@ -41,7 +37,6 @@ export const ImageCheck: React.FC = () => {
   // Preview controls
   const [zoomLevel, setZoomLevel] = useState<number>(1);
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [isMetadataExpanded, setIsMetadataExpanded] = useState(true);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -78,12 +73,6 @@ export const ImageCheck: React.FC = () => {
           dimensions: `${img.width} × ${img.height}`,
           colorMode: 'RGB',
           status: 'READY',
-          metadata: {
-            camera: 'Available (Exif Headers Identified)',
-            date: new Date().toLocaleDateString(),
-            location: 'Not available (Location Stripped)',
-            software: 'Available (Analyzed)'
-          },
           supportedFormats: ['JPEG', 'PNG', 'WebP']
         });
         setValidationState('READY');
@@ -91,17 +80,6 @@ export const ImageCheck: React.FC = () => {
       }, 600);
     };
     img.src = objectUrl;
-  };
-
-  // Load Example Mock Image
-  const handleUseExampleImage = () => {
-    setValidationState('CHECKING');
-    setTimeout(() => {
-      setFileState(imageCheckMockData);
-      setImagePreviewUrl(null); // Will render mock SVG poster canvas
-      setValidationState('READY');
-      setZoomLevel(1);
-    }, 500);
   };
 
   const handleResetImage = () => {
@@ -117,15 +95,7 @@ export const ImageCheck: React.FC = () => {
     setTimeout(() => {
       navigate('/app/image/processing', {
         state: {
-          fileData: fileState || {
-            name: 'uploaded-photo.png',
-            format: 'PNG',
-            size: '1.4 MB',
-            dimensions: '1200 x 800',
-          },
           previewUrl: imagePreviewUrl,
-          // Without the File object the processing page has nothing to upload
-          // and falls back to the sample walkthrough.
           rawFile,
         }
       });
@@ -290,34 +260,6 @@ export const ImageCheck: React.FC = () => {
               </div>
             </div>
 
-            {/* Example Demo Image Option */}
-            <div className={`p-6 rounded-2xl border flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 ${
-              isLight
-                ? 'bg-[#F8FAFC] border-[#E2E8F0]'
-                : 'bg-[#080C0B] border-[#1B2923]'
-            }`}>
-              <div className="space-y-1">
-                <span className={`text-xs font-bold font-mono ${isLight ? 'text-blue-700' : 'text-blue-400'}`}>
-                  DEMO PROTOTYPE WORKSPACE
-                </span>
-                <p className={`text-xs md:text-sm font-medium ${isLight ? 'text-gray-700' : 'text-emerald-200/80'}`}>
-                  {isBn ? 'নমুনা ছবি দিয়ে সিস্টেম কিভাবে কাজ করে দেখুন' : 'Want to see how Image Check works?'}
-                </p>
-              </div>
-
-              <button
-                onClick={handleUseExampleImage}
-                className={`px-6 py-3 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-2 shadow-sm shrink-0 ${
-                  isLight
-                    ? 'bg-blue-600 hover:bg-blue-700 text-white'
-                    : 'bg-blue-500 hover:bg-blue-400 text-black font-extrabold'
-                }`}
-              >
-                <FileImage className="w-4 h-4" />
-                {isBn ? 'নমুনা ছবি ব্যবহার করুন' : 'Use Example Image'}
-              </button>
-            </div>
-
             {/* Security / Privacy Notice */}
             <div className={`flex items-center gap-3 text-xs md:text-sm font-medium px-2 ${
               isLight ? 'text-gray-600' : 'text-emerald-200/70'
@@ -463,42 +405,10 @@ export const ImageCheck: React.FC = () => {
                         className="max-h-[400px] w-auto object-contain rounded-lg transition-transform duration-200"
                         style={{ transform: `scale(${zoomLevel})` }}
                       />
-                    ) : (
-                      /* High-Tech Mock Event Poster Graphic */
-                      <div
-                        className={`w-full max-w-md h-80 rounded-xl border p-6 flex flex-col justify-between relative overflow-hidden transition-transform duration-200 shadow-2xl ${
-                          isLight
-                            ? 'bg-gradient-to-br from-indigo-700 via-blue-800 to-indigo-900 border-indigo-400 text-white'
-                            : 'bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 border-indigo-500/40 text-white'
-                        }`}
-                        style={{ transform: `scale(${zoomLevel})` }}
-                      >
-                        <div className="absolute top-0 right-0 w-40 h-40 bg-blue-500/10 rounded-full blur-2xl" />
-                        <div className="space-y-2">
-                          <span className="px-3 py-1 rounded-full text-[10px] font-mono font-black bg-blue-500/20 text-blue-300 border border-blue-400/30 uppercase tracking-widest">
-                            BANGLADESH YOUTH CONCLAVE
-                          </span>
-                          <h2 className="text-xl md:text-2xl font-black leading-tight text-transparent bg-clip-text bg-gradient-to-r from-white via-slate-100 to-blue-200">
-                            National Youth Innovation Summit
-                          </h2>
-                          <p className="text-xs text-blue-300/80 font-mono">Dhaka — 2026 • Official Announcement</p>
-                        </div>
-
-                        <div className="space-y-3 pt-4 border-t border-slate-800">
-                          <div className="flex items-center justify-between text-xs font-mono">
-                            <span className="text-slate-400">VENUE: KICC DHAKA</span>
-                            <span className="text-emerald-400 font-bold">VERIFICATION READY</span>
-                          </div>
-                        </div>
-                      </div>
-                    )}
+                    ) : null}
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between text-xs font-mono text-slate-500 px-1">
-                  <span>Aspect Ratio: 16:9 • RGB 8-bit</span>
-                  <span>Click controls to inspect details</span>
-                </div>
               </div>
 
               {/* RIGHT COLUMN (40% = 5 cols): IMAGE INFORMATION & METADATA */}
@@ -545,55 +455,6 @@ export const ImageCheck: React.FC = () => {
                       </span>
                     </div>
                   </div>
-                </div>
-
-                {/* Metadata Accordion Inspection Card */}
-                <div className={`p-6 rounded-2xl border space-y-4 shadow-lg ${
-                  isLight
-                    ? 'bg-white border-[#E2E8F0]'
-                    : 'bg-[#080C0B] border-[#1B2923]'
-                }`}>
-                  <button
-                    onClick={() => setIsMetadataExpanded(!isMetadataExpanded)}
-                    className="w-full flex items-center justify-between text-xs font-mono font-black uppercase text-left tracking-wider text-blue-600"
-                  >
-                    <span>EXIF & TECHNICAL METADATA</span>
-                    {isMetadataExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-                  </button>
-
-                  <AnimatePresence>
-                    {isMetadataExpanded && (
-                      <motion.div
-                        initial={{ opacity: 0, height: 0 }}
-                        animate={{ opacity: 1, height: 'auto' }}
-                        exit={{ opacity: 0, height: 0 }}
-                        className="space-y-3 pt-2 text-xs font-mono"
-                      >
-                        <div className="flex justify-between border-b pb-2 border-gray-200 dark:border-gray-800">
-                          <span className="text-gray-500">Camera Header:</span>
-                          <span className="font-bold text-emerald-600">{fileState.metadata.camera}</span>
-                        </div>
-                        <div className="flex justify-between border-b pb-2 border-gray-200 dark:border-gray-800">
-                          <span className="text-gray-500">Date Timestamp:</span>
-                          <span className="font-bold text-emerald-600">{fileState.metadata.date}</span>
-                        </div>
-                        <div className="flex justify-between border-b pb-2 border-gray-200 dark:border-gray-800">
-                          <span className="text-gray-500">GPS Coordinates:</span>
-                          <span className="font-bold text-amber-600">{fileState.metadata.location}</span>
-                        </div>
-                        <div className="flex justify-between border-b pb-2 border-gray-200 dark:border-gray-800">
-                          <span className="text-gray-500">Software Edits:</span>
-                          <span className="font-bold text-blue-600">{fileState.metadata.software}</span>
-                        </div>
-
-                        <p className={`text-[11px] font-sans leading-relaxed pt-2 ${
-                          isLight ? 'text-gray-600' : 'text-emerald-200/70'
-                        }`}>
-                          Metadata availability can vary between images and does not by itself establish authenticity.
-                        </p>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
                 </div>
 
                 {/* SECTION 17: MAIN ANALYZE BUTTON (Height 52px, Radius 14px, Font Weight 600) */}
@@ -727,71 +588,67 @@ export const ImageCheck: React.FC = () => {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
           
-          {/* 1. Likely Authentic */}
           <div className={`p-6 rounded-3xl border space-y-3 shadow-md ${
             isLight
-              ? 'bg-[#F0FDF4] border-[#BBF7D0] text-[#16A34A]'
-              : 'bg-emerald-950/40 border-emerald-500/40 text-emerald-300'
-          }`}>
-            <div className="w-10 h-10 rounded-2xl bg-emerald-600 text-white flex items-center justify-center font-bold text-lg">
-              ✓
-            </div>
-            <h4 className="text-base font-black text-emerald-800 dark:text-emerald-200">
-              Likely Authentic
-            </h4>
-            <p className="text-xs text-emerald-900/80 dark:text-emerald-300/80 font-medium">
-              Technical signals match original camera captures without manipulation flags.
-            </p>
-          </div>
-
-          {/* 2. Possible Manipulation */}
-          <div className={`p-6 rounded-3xl border space-y-3 shadow-md ${
-            isLight
-              ? 'bg-[#FFFBEB] border-[#FDE68A] text-[#D97706]'
-              : 'bg-amber-950/40 border-amber-500/40 text-amber-300'
-          }`}>
-            <div className="w-10 h-10 rounded-2xl bg-amber-500 text-white flex items-center justify-center font-bold text-lg">
-              ⚠
-            </div>
-            <h4 className="text-base font-black text-amber-800 dark:text-amber-200">
-              Possible Manipulation
-            </h4>
-            <p className="text-xs text-amber-900/80 dark:text-amber-300/80 font-medium">
-              Conflicting compression levels, typography changes, or edited elements identified.
-            </p>
-          </div>
-
-          {/* 3. Likely AI-Generated */}
-          <div className={`p-6 rounded-3xl border space-y-3 shadow-md ${
-            isLight
-              ? 'bg-[#F5F3FF] border-[#DDD6FE] text-[#7C3AED]'
-              : 'bg-purple-950/40 border-purple-500/40 text-purple-300'
+              ? 'bg-[#F5F3FF] border-[#DDD6FE] text-purple-900'
+              : 'bg-purple-950/40 border-purple-500/40 text-purple-200'
           }`}>
             <div className="w-10 h-10 rounded-2xl bg-purple-600 text-white flex items-center justify-center font-bold text-lg">
               ✦
             </div>
-            <h4 className="text-base font-black text-purple-800 dark:text-purple-200">
-              Likely AI-Generated
+            <h4 className="text-base font-black">
+              {isBn ? 'সম্ভবত এআই দিয়ে তৈরি' : 'Likely AI-generated'}
             </h4>
-            <p className="text-xs text-purple-900/80 dark:text-purple-300/80 font-medium">
-              Diffusion artifacts and synthetic generative features detected by AI classifiers.
+            <p className="text-xs opacity-80 font-medium">
+              {isBn ? 'ImageAuth ছবিটিতে এআই জেনারেটরের বৈশিষ্ট্য পেয়েছে।' : 'ImageAuth found traces of an AI image generator.'}
             </p>
           </div>
 
-          {/* 4. Unable to Analyze */}
           <div className={`p-6 rounded-3xl border space-y-3 shadow-md ${
             isLight
-              ? 'bg-[#F8FAFC] border-[#E2E8F0] text-[#64748B]'
+              ? 'bg-[#FFFBEB] border-[#FDE68A] text-amber-900'
+              : 'bg-amber-950/40 border-amber-500/40 text-amber-200'
+          }`}>
+            <div className="w-10 h-10 rounded-2xl bg-amber-500 text-white flex items-center justify-center font-bold text-lg">
+              ?
+            </div>
+            <h4 className="text-base font-black">
+              {isBn ? 'নিশ্চিতভাবে বলা যাচ্ছে না' : "Can't tell with confidence"}
+            </h4>
+            <p className="text-xs opacity-80 font-medium">
+              {isBn ? 'কোনো দিকে সিদ্ধান্ত নেওয়ার মতো যথেষ্ট লক্ষণ নেই।' : 'The AI likelihood falls in the narrow middle range, so it does not decide either way.'}
+            </p>
+          </div>
+
+          <div className={`p-6 rounded-3xl border space-y-3 shadow-md ${
+            isLight
+              ? 'bg-blue-50 border-blue-200 text-blue-900'
+              : 'bg-blue-950/40 border-blue-500/40 text-blue-200'
+          }`}>
+            <div className="w-10 h-10 rounded-2xl bg-blue-600 text-white flex items-center justify-center font-bold text-lg">
+              ○
+            </div>
+            <h4 className="text-base font-black">
+              {isBn ? 'এআই দিয়ে তৈরির কোনো লক্ষণ পাওয়া যায়নি' : 'No signs of AI generation found'}
+            </h4>
+            <p className="text-xs opacity-80 font-medium">
+              {isBn ? 'এটি ছবিটি আসল হওয়ার প্রমাণ নয়।' : 'This does not prove the image is a genuine photo.'}
+            </p>
+          </div>
+
+          <div className={`p-6 rounded-3xl border space-y-3 shadow-md ${
+            isLight
+              ? 'bg-[#F8FAFC] border-[#E2E8F0] text-slate-800'
               : 'bg-[#080C0B] border-[#1B2923] text-gray-300'
           }`}>
             <div className="w-10 h-10 rounded-2xl bg-slate-600 text-white flex items-center justify-center font-bold text-lg">
               —
             </div>
-            <h4 className="text-base font-black text-slate-800 dark:text-gray-200">
-              Unable to Analyze
+            <h4 className="text-base font-black">
+              {isBn ? 'বিশ্লেষণ করা যায়নি' : 'Unable to analyze'}
             </h4>
-            <p className="text-xs text-slate-600 dark:text-gray-400 font-medium">
-              Resolution too low or image data corrupted for conclusive signal processing.
+            <p className="text-xs opacity-80 font-medium">
+              {isBn ? 'ডিটেক্টর চালু নেই, অথবা ছবিটি খুব ছোট বা ত্রুটিপূর্ণ।' : 'The detector was not available, or the image is too small or damaged.'}
             </p>
           </div>
 
@@ -838,7 +695,7 @@ export const ImageCheck: React.FC = () => {
               Image Analysis Models
             </h4>
             <p className="text-xs text-gray-500 leading-relaxed">
-              Scan compression levels (ELA) & generative AI patterns.
+              ImageAuth looks for traces of AI image generators.
             </p>
           </div>
 
@@ -848,7 +705,7 @@ export const ImageCheck: React.FC = () => {
               Assessment + Explanation
             </h4>
             <p className="text-xs text-gray-500 leading-relaxed">
-              Synthesize multi-signal verdict with clear visual explanations.
+              The detector decides the result; file checks are shown as separate evidence.
             </p>
           </div>
 
@@ -868,7 +725,9 @@ export const ImageCheck: React.FC = () => {
         <p className={`text-xs md:text-sm leading-relaxed max-w-4xl font-medium ${
           isLight ? 'text-gray-600' : 'text-slate-300'
         }`}>
-          FactLens does not treat one signal as absolute proof. The assessment combines available technical and image analysis signals to provide an understandable result.
+          {isBn
+            ? '২,৫০৩টি ইমেজ জেনারেটরের ৩২,০০০ ছবি দিয়ে প্রশিক্ষিত। প্রশিক্ষণে কখনো না দেখা ১৮টি জেনারেটরের ক্ষেত্রে এটি ৮৭.৬% ছবি সঠিকভাবে শনাক্ত করেছে (আসল ছবির ৮৪.৯%, এআই ছবির ৯০.৪%)। অনেক বেশি কম্প্রেস করা ছবিতে নির্ভুলতা কম।'
+            : 'Trained on 32,000 images from 2,503 image generators. On 18 generators it never saw during training, it correctly identified 87.6% of images (84.9% of real photos, 90.4% of AI images). Accuracy is lower for heavily compressed images.'}
         </p>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2 text-xs font-mono">
@@ -876,13 +735,13 @@ export const ImageCheck: React.FC = () => {
             isLight ? 'bg-blue-50/50 border-blue-100' : 'bg-slate-900/80 border-slate-800'
           }`}>
             <span className="text-blue-500 font-bold">Metadata unavailable?</span>
-            <p className={`${isLight ? 'text-gray-600' : 'text-slate-300'} font-sans text-xs`}>→ Analysis may still continue using ELA and neural visual models.</p>
+            <p className={`${isLight ? 'text-gray-600' : 'text-slate-300'} font-sans text-xs`}>→ The detector works from the image itself. Missing metadata is normal and is not evidence of AI generation.</p>
           </div>
           <div className={`p-4 rounded-xl border space-y-1 ${
             isLight ? 'bg-amber-50/50 border-amber-100' : 'bg-slate-900/80 border-slate-800'
           }`}>
             <span className="text-amber-500 font-bold">Model unavailable?</span>
-            <p className={`${isLight ? 'text-gray-600' : 'text-slate-300'} font-sans text-xs`}>→ A partial or unable-to-analyze result may be shown transparently.</p>
+            <p className={`${isLight ? 'text-gray-600' : 'text-slate-300'} font-sans text-xs`}>→ Only the file checks run and the result is marked partial.</p>
           </div>
         </div>
       </div>
@@ -910,15 +769,7 @@ export const ImageCheck: React.FC = () => {
                   alt="Fullscreen"
                   className="max-h-[85vh] max-w-full object-contain rounded-xl shadow-2xl"
                 />
-              ) : (
-                <div className="w-full max-w-2xl h-96 rounded-2xl bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 p-8 flex flex-col justify-between text-white border border-blue-500/40">
-                  <span className="px-3 py-1 rounded-full text-xs font-mono font-black bg-blue-500/20 text-blue-300 border border-blue-400/30 uppercase tracking-widest w-fit">
-                    FULLSCREEN INSPECTION VIEW
-                  </span>
-                  <h2 className="text-3xl font-black">National Youth Innovation Summit</h2>
-                  <p className="text-sm text-blue-300 font-mono">Dhaka — 2026</p>
-                </div>
-              )}
+              ) : null}
             </motion.div>
           </div>
         )}
