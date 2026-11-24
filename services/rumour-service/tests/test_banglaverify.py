@@ -147,7 +147,7 @@ def test_model_run_row_payload():
 
 
 # --------------------------------------------------------------------------
-# Verdict combination: BanglaVerify first, web evidence as a weighted backup
+# Verdict combination: clear web evidence first, then BanglaVerify
 # --------------------------------------------------------------------------
 
 def _pred(label, p_fake, threshold=0.485):
@@ -168,87 +168,98 @@ NOW = {"timeline_scope": "GENERAL"}
 TODAY = {"timeline_scope": "DAY"}
 
 
-# 1. Confident model (>= 80 %) decides on its own
+# 1. Without clear evidence a confident model (>= 80 %) decides on its own
 
 def test_confident_real_model_without_evidence_is_supported():
     # The reported case: 90.7 % genuine, no matching article -> follows the model
-    d = GATE.decide({}, [], _pred("REAL", 0.093), temporal_profile=NOW)
+    d = GATE.decide([], _pred("REAL", 0.093), temporal_profile=NOW)
     assert d.verdict == "SUPPORTED" and d.decided_by == "model"
     assert d.confidence == pytest.approx(0.907)
 
 
 def test_confident_fake_model_without_evidence_is_contradicted():
-    d = GATE.decide({}, [], _pred("FAKE", 0.92), temporal_profile=NOW)
+    d = GATE.decide([], _pred("FAKE", 0.92), temporal_profile=NOW)
     assert d.verdict == "CONTRADICTED" and d.decided_by == "model"
 
 
-def test_confident_model_is_not_overturned_by_evidence_but_disagreement_is_stated():
-    d = GATE.decide({}, [_ev("CONTRADICTING"), _ev("CONTRADICTING")], _pred("REAL", 0.10), temporal_profile=NOW)
-    assert d.verdict == "SUPPORTED" and d.decided_by == "model" and d.disagreement
+def test_clear_evidence_overturns_a_confident_model_and_the_disagreement_is_stated():
+    d = GATE.decide([_ev("CONTRADICTING"), _ev("CONTRADICTING")], _pred("REAL", 0.10), temporal_profile=NOW)
+    assert d.verdict == "CONTRADICTED" and d.decided_by == "evidence" and "BanglaVerify" in d.disagreement
+
+
+def test_split_evidence_does_not_overturn_a_confident_model():
+    d = GATE.decide([_ev("SUPPORTING"), _ev("CONTRADICTING")], _pred("REAL", 0.10), temporal_profile=NOW)
+    assert d.verdict == "SUPPORTED" and d.decided_by == "model" and "split" in d.disagreement
+
+
+def test_one_social_media_post_does_not_overturn_a_confident_model():
+    d = GATE.decide([_ev("SUPPORTING", 75, 25)], _pred("FAKE", 0.95), temporal_profile=NOW)
+    assert d.verdict == "CONTRADICTED" and d.decided_by == "model" and d.disagreement
 
 
 def test_confident_model_with_agreeing_evidence():
-    d = GATE.decide({}, [_ev("SUPPORTING")], _pred("REAL", 0.15), temporal_profile=NOW)
+    d = GATE.decide([_ev("SUPPORTING")], _pred("REAL", 0.15), temporal_profile=NOW)
     assert d.verdict == "SUPPORTED" and d.decided_by == "model+evidence"
 
 
 def test_bar_is_exactly_eighty_percent():
-    assert GATE.decide({}, [], _pred("REAL", 0.20), temporal_profile=NOW).verdict == "SUPPORTED"
-    assert GATE.decide({}, [], _pred("REAL", 0.21), temporal_profile=NOW).verdict == "UNVERIFIED"
+    assert GATE.decide([], _pred("REAL", 0.20), temporal_profile=NOW).verdict == "SUPPORTED"
+    assert GATE.decide([], _pred("REAL", 0.21), temporal_profile=NOW).verdict == "UNVERIFIED"
 
 
 # 2. Otherwise the evidence decides
 
 def test_unsure_model_lets_supporting_evidence_decide():
-    d = GATE.decide({}, [_ev("SUPPORTING"), _ev("SUPPORTING")], _pred("FAKE", 0.55), temporal_profile=NOW)
+    d = GATE.decide([_ev("SUPPORTING"), _ev("SUPPORTING")], _pred("FAKE", 0.55), temporal_profile=NOW)
     assert d.verdict == "SUPPORTED" and d.decided_by == "evidence"
 
 
 def test_unsure_model_and_contradicting_evidence_is_contradicted():
-    d = GATE.decide({}, [_ev("CONTRADICTING"), _ev("CONTRADICTING")], _pred("REAL", 0.40), temporal_profile=NOW)
+    d = GATE.decide([_ev("CONTRADICTING"), _ev("CONTRADICTING")], _pred("REAL", 0.40), temporal_profile=NOW)
     assert d.verdict == "CONTRADICTED"
 
 
 def test_unsure_model_and_agreeing_evidence_is_model_plus_evidence():
-    d = GATE.decide({}, [_ev("SUPPORTING")], _pred("REAL", 0.35), temporal_profile=NOW)
+    d = GATE.decide([_ev("SUPPORTING")], _pred("REAL", 0.35), temporal_profile=NOW)
     assert d.verdict == "SUPPORTED" and d.decided_by == "model+evidence"
 
 
 def test_split_evidence_and_unsure_model_is_unverified():
-    d = GATE.decide({}, [_ev("SUPPORTING"), _ev("CONTRADICTING")], _pred("FAKE", 0.6), temporal_profile=NOW)
+    d = GATE.decide([_ev("SUPPORTING"), _ev("CONTRADICTING")], _pred("FAKE", 0.6), temporal_profile=NOW)
     assert d.verdict == "UNVERIFIED_SUSPICIOUS"
 
 
 # 3. Nothing decisive
 
 def test_no_evidence_and_unsure_fake_label_is_suspicious():
-    d = GATE.decide({}, [], _pred("FAKE", 0.7), temporal_profile=NOW)
+    d = GATE.decide([], _pred("FAKE", 0.7), temporal_profile=NOW)
     assert d.verdict == "UNVERIFIED_SUSPICIOUS" and d.decided_by == "model"
 
 
 def test_no_evidence_and_unsure_real_label_is_plain_unverified():
-    d = GATE.decide({}, [], _pred("REAL", 0.3), temporal_profile=NOW)
+    d = GATE.decide([], _pred("REAL", 0.3), temporal_profile=NOW)
     assert d.verdict == "UNVERIFIED"
 
 
 # Time-anchored claims need a more confident model to skip the evidence
 
 def test_time_anchored_claim_raises_the_bar():
-    general = GATE.decide({}, [_ev("CONTRADICTING")], _pred("REAL", 0.15), temporal_profile=NOW)
-    today = GATE.decide({}, [_ev("CONTRADICTING")], _pred("REAL", 0.15), temporal_profile=TODAY)
+    weak = [_ev("CONTRADICTING", 60, 30)]
+    general = GATE.decide(weak, _pred("REAL", 0.15), temporal_profile=NOW)
+    today = GATE.decide(weak, _pred("REAL", 0.15), temporal_profile=TODAY)
     assert general.verdict == "SUPPORTED"          # 85 % >= 80 %: the model decides
     assert today.verdict == "CONTRADICTED"         # 85 % < 90 %: the in-window evidence decides
-    assert GATE.decide({}, [], _pred("REAL", 0.05), temporal_profile=TODAY).verdict == "SUPPORTED"
+    assert GATE.decide([], _pred("REAL", 0.05), temporal_profile=TODAY).verdict == "SUPPORTED"
 
 
 def test_unavailable_model_uses_evidence_alone():
-    d = GATE.decide({}, [_ev("CONTRADICTING"), _ev("CONTRADICTING")],
+    d = GATE.decide([_ev("CONTRADICTING"), _ev("CONTRADICTING")],
                     Prediction.unavailable("BanglaVerify", "t", "model busy"), temporal_profile=NOW)
     assert d.verdict == "CONTRADICTED" and d.decided_by == "evidence"
 
 
 def test_unavailable_model_and_no_evidence_is_unverified():
-    d = GATE.decide({}, [], Prediction.unavailable("BanglaVerify", "t", "model busy"))
+    d = GATE.decide([], Prediction.unavailable("BanglaVerify", "t", "model busy"))
     assert d.verdict == "UNVERIFIED" and d.decided_by == "no_signal"
 
 

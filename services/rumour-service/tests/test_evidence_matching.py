@@ -163,3 +163,66 @@ def test_disguised_spelling_is_undone():
 ])
 def test_claim_with_extra_details(title, snippet, expected):
     assert stance(DETAIL_CLAIM, title, snippet) == expected
+
+
+# -- fact-checks that restate the rumour they debunk -----------------------------
+#
+# A fact-check quotes the claim word for word ("একটি খবর ছড়িয়েছে যে …") and
+# judges it in the next sentence or the headline. The quoted sentence is the
+# closest match to the claim, but it is not the outlet's assertion.
+
+LOCKDOWN = "নির্বাচনের আগে সারা দেশে এক সপ্তাহের লকডাউন ঘোষণা করা হয়েছে"
+QUOTED = ("এর মধ্যে সামাজিক যোগাযোগমাধ্যমে একটি খবর ছড়িয়েছে যে নির্বাচনের জন্য সারা দেশে "
+          "এক সপ্তাহের লকডাউন ঘোষণা করা হয়েছে।")
+
+
+def stance_full(claim: str, title: str, content: str = ""):
+    item = {"title": title, "content": content, "url": "https://example.com/f", "published_date": "2026-02-10"}
+    return EvidenceMatchingService().analyze_evidence_item(PRE.process_claim(claim), item)["stance"]
+
+
+@pytest.mark.parametrize("title,content,expected", [
+    # debunking headline + body quoting the rumour verbatim
+    ("নির্বাচন ঘিরে লকডাউন ঘোষণার খবরটি ভুয়া", QUOTED + " তবে যাচাই করে দেখা গেছে, এ খবর ভিত্তিহীন।", "CONTRADICTING"),
+    # the headline alone, which leaves out the claim's details
+    ("নির্বাচন ঘিরে লকডাউন ঘোষণার খবরটি ভুয়া", "", "CONTRADICTING"),
+    # neutral headline: the verdict follows the quoted claim
+    ("নির্বাচনের আগে যা ছড়াচ্ছে", QUOTED + " তবে যাচাই করে দেখা গেছে, এ খবর ভিত্তিহীন।", "CONTRADICTING"),
+    ("নির্বাচনের আগে যা ছড়াচ্ছে", QUOTED + " এই দাবির সত্যতা পাওয়া যায়নি।", "CONTRADICTING"),
+    # quoted with no verdict: says nothing about whether it is true
+    ("নির্বাচনের আগে যা ছড়াচ্ছে", QUOTED + " অনেকে পোস্টটি শেয়ার করছেন।", "NEUTRAL"),
+    # quoted and confirmed
+    ("নির্বাচনের আগে যা ছড়াচ্ছে", QUOTED + " মন্ত্রণালয় জানিয়েছে, এ খবর সত্য।", "SUPPORTING"),
+    # an actual announcement
+    ("নির্বাচনের আগে সারা দেশে এক সপ্তাহের লকডাউন ঘোষণা",
+     "নির্বাচনের আগে সারা দেশে এক সপ্তাহের লকডাউন ঘোষণা করেছে সরকার।", "SUPPORTING"),
+])
+def test_factcheck_restating_the_claim(title, content, expected):
+    assert stance_full(LOCKDOWN, title, content) == expected
+
+
+def test_headline_debunking_another_detail_does_not_flip_a_true_claim():
+    # The headline rates a different claim (shops closing) false, not the announcement
+    assert stance_full(
+        "সরকার সারা দেশে লকডাউন ঘোষণা করেছে",
+        "লকডাউনে সব দোকান বন্ধ থাকার খবর ভুয়া",
+        "সরকার সারা দেশে লকডাউন ঘোষণা করেছে। তবে সব দোকান বন্ধ থাকার খবর ভুয়া।",
+    ) == "SUPPORTING"
+
+
+def test_demand_is_not_a_reported_claim():
+    # "দাবিতে কর্মবিরতি" (a strike for a demand) does not report a rumour
+    assert stance_full(
+        "শিক্ষকদের বেতন বাড়ানো হয়েছে",
+        "শিক্ষকদের বেতন বাড়ানো হয়েছে",
+        "বেতন বৃদ্ধির দাবিতে কর্মবিরতির পর শিক্ষকদের বেতন বাড়ানো হয়েছে।",
+    ) == "SUPPORTING"
+
+
+def test_english_viral_claim_then_debunk():
+    assert stance_full(
+        "The government has announced a nationwide lockdown before the election",
+        "Election week: what is true and what is not",
+        "A viral Facebook post claims the government has announced a nationwide lockdown before "
+        "the election. This claim is false, officials said.",
+    ) == "CONTRADICTING"

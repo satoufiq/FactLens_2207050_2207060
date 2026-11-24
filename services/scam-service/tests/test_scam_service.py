@@ -1,12 +1,13 @@
 """
 Service-level tests for the Scam Alert pipeline, with ScamNet-BN mocked.
 
-ScamNet-BN alone decides the risk (rule engine removed 2026-11-13). These tests
-pin that down:
+ScamNet-BN alone decides the risk. These tests pin that down:
 
   * model available  -> its verdict is the result, unchanged (COMPLETED)
-  * model unavailable / busy / error -> no verdict: FAILED, "Unable to Analyze"
-  * model timeout    -> TIMEOUT, without waiting for the inference
+  * model unavailable / busy / error / timeout
+                     -> FAILED / TIMEOUT, "Unable to Analyze", whatever the
+                        message says (never Low, never a guess)
+  * model timeout    -> no waiting for the inference
   * nothing -- no link flag, no keyword -- raises or lowers the model's level
   * promo + Low reads "Promotional message"
   * the API never exposes normalized_text or branch_weights
@@ -239,8 +240,9 @@ def test_promo_with_low_risk_is_shown_as_promotional(db):
 
 # -- no verdict ----------------------------------------------------------------
 
-def test_model_unavailable_gives_failed_unable_to_analyze(db):
-    scan, analysis = run(db, FakeRuntime(unavailable()), SCAM_TEXT)
+@pytest.mark.parametrize("text", [PLAIN_TEXT, SCAM_TEXT])
+def test_model_unavailable_gives_failed_unable_to_analyze(db, text):
+    scan, analysis = run(db, FakeRuntime(unavailable()), text)
     outcome = analysis.outcome
 
     assert analysis.status == "FAILED"
@@ -266,7 +268,7 @@ def test_timeout_ends_timeout_without_waiting_for_the_model(db):
     assert runtime.load(warm_up=False)
 
     started = time.perf_counter()
-    scan, analysis = run(db, runtime, SCAM_TEXT)
+    scan, analysis = run(db, runtime, PLAIN_TEXT)
     elapsed = time.perf_counter() - started
 
     assert elapsed < 1.0, f"pipeline waited {elapsed:.2f}s for a timed-out model"
@@ -285,7 +287,7 @@ def test_busy_model_fails_immediately_instead_of_queueing(db):
     assert runtime.busy
 
     started = time.perf_counter()
-    scan, analysis = run(db, runtime, SCAM_TEXT)
+    scan, analysis = run(db, runtime, PLAIN_TEXT)
     assert time.perf_counter() - started < 0.5, "a busy model must not be queued behind"
     assert analysis.status == "FAILED"
     assert analysis.outcome.detail["scamnet_reason"] == REASON_BUSY
@@ -348,7 +350,7 @@ def test_api_response_shape(db):
 def test_api_response_for_a_scan_without_a_verdict(db):
     from src.api.v1 import scams
 
-    scan, analysis = run(db, FakeRuntime(unavailable()), SCAM_TEXT)
+    scan, analysis = run(db, FakeRuntime(unavailable()), PLAIN_TEXT)
     settle(db, scan, analysis)
     body = scams._build_response(db, db.query(Scan).filter_by(id=scan.id).one()).model_dump(
         by_alias=True, mode="json"
