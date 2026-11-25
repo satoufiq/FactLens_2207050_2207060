@@ -96,13 +96,13 @@ Start-Process "http://localhost:5173/login"
 
 Write-Host ""
 Write-Host "Website: http://localhost:5173  (opened in your browser)" -ForegroundColor Green
-Write-Host "Log in : analyst@factlens.gov.bd  /  Password@123"
+Write-Host "Log in : use your own account, or create one with Register"
 Write-Host "Then   : Rumor Scanner in the sidebar -> paste a claim -> Verify"
 Write-Host ""
 Write-Host "On the result page the 'BANGLAVERIFY v2' card shows the model's call (Fake-news pattern /"
 Write-Host "Reads as genuine reporting), its confidence, and the fake probability against the threshold."
-Write-Host "Evidence always outranks the model: the model only decides between 'Unverified' and"
-Write-Host "'Unverified - suspicious pattern' when no evidence is found."
+Write-Host "Articles that clearly support or deny the claim decide the verdict. Without them the model"
+Write-Host "decides at 80% confidence or more (90% for claims with 'today'), else the claim is Unverified."
 Write-Host ""
 if ($checkOk) { Write-Host "Live check: ALL CHECKS PASSED" -ForegroundColor Green }
 else { Write-Host "Live check reported problems - see banglaverify_check_report.txt" -ForegroundColor Yellow }
