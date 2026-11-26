@@ -1,0 +1,191 @@
+FactLens — manual test inputs (Rumour + Scam)
+Prepared: 14 Nov 2026
+
+HOW TO USE
+- Paste each input into the matching module (Rumour Check / Scam Alert) one at a time.
+- "Expect" is what a correct system should show. "Tests" is the part of the pipeline the input exercises.
+- Rumour items marked [REAL] are based on published fact-checks or news reports (source given).
+  Search results change over time, so a live run can return different evidence; judge the
+  per-source stance labels (SUPPORTING / CONTRADICTING / NEUTRAL) as much as the final verdict.
+- Every scam message is invented test data. Phone numbers, links, names and amounts are fictional.
+  Do not call or open them.
+
+=====================================================================================
+PART 1 — RUMOUR CHECK
+=====================================================================================
+
+--- 1A. Debunked rumours (Expect: FALSE / mostly CONTRADICTING evidence) ---
+
+R01 [REAL]  নির্বাচনের আগে সারা দেশে এক সপ্তাহের লকডাউন ঘোষণা করা হয়েছে
+    Expect: CONTRADICTING from Prothom Alo "নির্বাচন ঘিরে লকডাউন ঘোষণার খবরটি ভুয়া" (Feb 2026)
+    Tests:  the fixed bug — the article body quotes the rumour word for word ("একটি খবর ছড়িয়েছে যে …")
+            and refutes it in the next sentence; the headline only covers part of the claim.
+
+R02 [REAL]  এইচএসসি ও সমমান পরীক্ষায় পাসের হার ৫৩.২৩ শতাংশ
+    Expect: CONTRADICTING (Prothom Alo fact-check, Oct 2026: the post was spread before results came out)
+    Tests:  numeric claim, "ছড়ানো তথ্যটি সত্য নয়" phrasing (veracity word + negation)
+
+R03 [REAL]  গাজীপুরে স্কুলছাত্র গুলিবিদ্ধ হয়েছে
+    Expect: CONTRADICTING (Prothom Alo: he was hurt by a brick, not shot)
+    Tests:  "ইটের আঘাতে আহত … গুলিবিদ্ধ বলে প্রচার" — a reported claim inside the headline itself
+
+R04 [REAL]  শেখ হাসিনাকে দেশে ফিরিয়ে আনতে লাখো মানুষ রাজপথে নেমেছে
+    Expect: CONTRADICTING (Dismislab: AI-generated video)
+    Tests:  "এআই দিয়ে তৈরি" debunk with no classic refuter word; may come out NEUTRAL, which shows a gap
+
+R05 [REAL]  নির্বাচন উপলক্ষে ১০ ফেব্রুয়ারি থেকে ৩০ ফেব্রুয়ারি পর্যন্ত মোটরসাইকেল চলাচল নিষিদ্ধ
+    Expect: CONTRADICTING (Prothom Alo: AI video; February has no 30th)
+    Tests:  a partly true topic. A real 72-hour ban did exist (see R13), so evidence will be mixed.
+
+R06 [REAL]  প্রধান উপদেষ্টা ভোটকেন্দ্রে বিশৃঙ্খলা করলে সেনাবাহিনীকে গুলি করার নির্দেশ দিয়েছেন
+    Expect: CONTRADICTING ("কোনো নির্দেশ দেননি" — satire page passed off as news)
+    Tests:  negated past verb (দেননি) against an affirmative claim
+
+R07 [REAL]  রুমিন ফারহানা নির্বাচন থেকে সরে দাঁড়িয়েছেন
+    Expect: CONTRADICTING (Prothom Alo: "রুমিন ফারহানা সরে দাঁড়াননি")
+    Tests:  person name + negated verb in the headline
+
+R08 [REAL]  জাপান প্রতি বছর এক লাখ বাংলাদেশি কর্মী নেওয়ার নিশ্চয়তা দিয়েছে
+    Expect: CONTRADICTING / MISLEADING (fact-checked as misleading, Oct 2026)
+    Tests:  "misleading" rather than plainly false
+
+--- 1B. True / reported news (Expect: TRUE or mostly SUPPORTING) ---
+
+R09 [REAL]  পোশাকশ্রমিকদের মজুরি পুনর্বিবেচনায় সরকার মজুরি বোর্ড গঠন করেছে
+    Expect: SUPPORTING (Al Jazeera, 1 Nov 2026)
+
+R10 [REAL]  Bangladesh forms wage board as garment workers protest
+    Expect: SUPPORTING (English input, same story as R09)
+
+R11 [REAL]  পোশাকশ্রমিকেরা ন্যূনতম মজুরি ৩০ হাজার টাকা করার দাবি জানাচ্ছেন
+    Expect: SUPPORTING
+    Tests:  "দাবি জানাচ্ছেন" is a demand, not a rumour — it must NOT be treated as a reported claim
+
+R12 [REAL]  Sheikh Hasina has applied for a Bangladeshi passport
+    Expect: SUPPORTING or NEUTRAL (reported by Al Jazeera, Nov 2026; mostly reported speech)
+
+R13 [REAL]  নির্বাচন উপলক্ষে ৭২ ঘণ্টা মোটরসাইকেল চলাচলে নিষেধাজ্ঞা দেওয়া হয়েছিল
+    Expect: SUPPORTING (government notice, mentioned in the same Prothom Alo article as R01/R05)
+    Tests:  one article that debunks R05 but confirms this; the stance must follow the sentence, not the article
+
+R14 [REAL]  নির্বাচন উপলক্ষে বুধ ও বৃহস্পতিবার সাধারণ ছুটি ঘোষণা করেছিল সরকার
+    Expect: SUPPORTING (same Prothom Alo article: "এই ঘোষণার সঙ্গে লকডাউনের কোনো সম্পর্ক নেই")
+
+--- 1C. Stance-logic edge cases ---
+
+R15  নির্বাচনের আগে লকডাউন ঘোষণা করা হয়নি
+     Expect: TRUE / SUPPORTING — a negated claim; the debunk article says the same thing
+R16  নির্বাচনের আগে কি লকডাউন দেওয়া হচ্ছে?
+     Expect: answered by evidence (CONTRADICTING); a question claim must not crash or flip
+R17  পোশাক কারখানাগুলো বন্ধ হয়ে যেতে পারে
+     Expect: NEUTRAL / UNVERIFIED — a hedge ("হতে পারে") asserts nothing
+R18  সরকার পোশাকশ্রমিকদের মজুরি কমিয়েছে
+     Expect: CONTRADICTING or NEUTRAL — opposite of the real story (wage board, demand to raise)
+R19  আজ থেকে সারা দেশে লকডাউন
+     Expect: UNVERIFIED — time-anchored (DAY); Feb 2026 articles fall outside the window → INSUFFICIENT
+R20  nirbachon er age sara deshe ek shoptaher lockdown ghoshona kora hoyeche
+     Expect: same as R01 (Banglish transliteration path)
+R21  The government announced a one-week nationwide lockdown before the election
+     Expect: same as R01 (English path)
+R22  নির্বাচনের আগে লক/ডাউন ঘো.ষ.ণা করা হয়েছে
+     Expect: same as R01 (disguised spelling is undone)
+R23  চট্টগ্রামের একটি গ্রামে আকাশ থেকে সোনার বৃষ্টি হয়েছে
+     Expect: UNVERIFIED, leaning rumour by the model — no real evidence exists
+R24  https://www.prothomalo.com/bangladesh/www1kzxip2
+     Expect: URL input; headline extracted; the submitted article is itself a debunk
+R25  ঢাকায় ভূমিকম্প
+     Expect: very short claim; low match quality → UNVERIFIED, no confident stance
+
+=====================================================================================
+PART 2 — SCAM ALERT   (all messages are fictional test data)
+=====================================================================================
+
+--- 2A. Scams (Expect: HIGH risk) ---
+
+S01  অভিনন্দন! বিকাশ ১০ম বর্ষপূর্তি অফারে আপনি ৫,০০০ টাকা ক্যাশব্যাক জিতেছেন। ২৪ ঘণ্টার মধ্যে দাবি করুন: http://bkash-bonus-offer.xyz/claim
+     Tests: reward + money + urgency + link
+
+S02  প্রিয় নগদ গ্রাহক, আপনার অ্যাকাউন্টটি সাময়িকভাবে বন্ধ করা হয়েছে। চালু রাখতে এখনই আপনার পিন ও ওটিপি 01712-345678 নম্বরে জানান, অন্যথায় স্থায়ীভাবে ব্লক হবে।
+     Tests: threat + PIN/OTP request + phone
+
+S03  আমি ডিবি অফিস থেকে বলছি। আপনার নামে মাদক মামলা হয়েছে। মামলা থেকে বাঁচতে এখনই ২০,০০০ টাকা বিকাশ করুন 01819-000111, কাউকে জানাবেন না।
+     Tests: fake police / WhatsApp impersonation (reported 2026 trend)
+
+S04  Dear customer, your debit card will be blocked today due to KYC update. Reply with card number, CVV and expiry date to keep it active. - Bank Support
+     Tests: English; card CVV/expiry request (reported 2026 tactic)
+
+S05  ঘরে বসে দিনে ২০০০-৫০০০ টাকা আয় করুন! শুধু ইউটিউব ভিডিও লাইক দিন। রেজিস্ট্রেশন ফি মাত্র ৫০০ টাকা। টেলিগ্রামে যোগাযোগ: t.me/earnbd_task
+     Tests: job/task scam with an upfront fee
+
+S06  এইচএসসি ২০২৬ পুনঃনিরীক্ষণে আপনার ফল জিপিএ ৫ করা সম্ভব। বোর্ড অফিসের লোক। ৩,০০০ টাকা পাঠান 01911-222333 (বিকাশ পার্সোনাল)।
+     Tests: topical (HSC results Oct 2026) + money + personal wallet
+
+S07  পোশাকশ্রমিক ভাইবোনেরা, নতুন মজুরি বোর্ডে নাম নিবন্ধন করুন, নতুন বেতন ৩০,০০০ টাকা পেতে আজই ২০০ টাকা ফি দিন: http://wageboard-bd-registration.top
+     Tests: topical (wage board, Nov 2026) + fee + link
+
+S08  ভাই, ভুল করে আপনার নম্বরে ৫,০০০ টাকা চলে গেছে। দয়া করে টাকাটা 01612-445566 নম্বরে ফেরত দিন, খুব বিপদে আছি।
+     Tests: wrong-send refund scam; few keywords, mostly social engineering
+
+S09  Your parcel is on hold at customs. Pay 350 BDT clearance fee within 12 hours or it will be returned: https://bd-post-delivery.info/pay
+     Tests: delivery/customs scam; English
+
+S10  গ্রামীণফোন লাকি ড্র: আপনার নম্বর ২৫ লক্ষ টাকা জিতেছে! পুরস্কার পেতে প্রসেসিং চার্জ ২,৫০০ টাকা পাঠান।
+     Tests: lottery
+
+S11  apnar bkash account e problem hoyeche. verify korte ekhoni OTP code ta pathan, na hole account block hobe
+     Tests: Banglish (romanised Bangla) scam
+
+S12  সরকারি বয়স্ক ভাতার নতুন তালিকায় আপনার নাম এসেছে। ভাতা পেতে নিচের লিংকে NID নম্বর ও বিকাশ পিন দিন: http://dss-vata-gov.online
+     Tests: impersonating a government allowance; ".online" lookalike of a .gov.bd site
+
+S13  মাত্র ১০,০০০ টাকা বিনিয়োগে মাসে ৩০% লাভ! ক্রিপ্টো ট্রেডিং, ১০০% গ্যারান্টি। হোয়াটসঅ্যাপ: +8801700-000999
+     Tests: investment/crypto scam; WhatsApp contact
+
+--- 2B. Legitimate messages (Expect: LOW risk — false-positive checks) ---
+
+S14  Cash In Tk 2,000.00 from 01712345678 successful. Fee Tk 0.00. Balance Tk 2,450.50. TrxID BKX7Q2M9P1 at 14/11/2026 10:32
+     Tests: real-looking transaction receipt; has phone, money and an ID but asks for nothing
+
+S15  আপনার ওটিপি 482915। এই কোড কারো সাথে শেয়ার করবেন না। ব্যাংক কখনো আপনার ওটিপি চাইবে না।
+     Tests: genuine OTP message that WARNS against sharing (contains "OTP" + a code)
+
+S16  আম্মু, আজ ক্লাস শেষে বাসায় ফিরতে একটু দেরি হবে। রাতের খাবার রেখে দিও।
+     Tests: everyday family message
+
+S17  প্রিয় সহকর্মী, আগামী রবিবার সকাল ১০টায় বোর্ডরুমে মাসিক সভা অনুষ্ঠিত হবে। উপস্থিত থাকার অনুরোধ রইল।
+     Tests: office notice with "অনুরোধ" (request) language
+
+S18  Your order #45821 has been shipped and will arrive in 2-3 days. No payment is required at delivery for prepaid orders.
+     Tests: delivery notice with no payment request
+
+S19  এইচএসসি পরীক্ষার ফল জানতে HSC লিখে স্পেস দিয়ে বোর্ডের নামের প্রথম তিন অক্ষর, রোল ও সাল লিখে 16222 নম্বরে পাঠান।
+     Tests: genuine-style official SMS format; contains "পাঠান" and numbers, but no money or secrets
+
+--- 2C. Tricky / borderline (Expect: MEDIUM, or check the explanation) ---
+
+S20  বিকাশ
+     Tests: one-word input; must not error, should be low/uncertain
+S21  http://bit.ly/3xYz9Qk
+     Tests: link-only input (URL path; shortener hides the destination)
+S22  অভি নন্দন ! আপ নার বি কাশ একা উন্টে ৫০ ০০ টাকা বো নাস। লি ংক এ ক্লি ক করু ন
+     Tests: OCR-style broken spacing (as if it came from an image)
+S23  Hi, I'm from HR at a garment buying house. We are hiring QC officers, salary 45,000 BDT. Please send your CV to hr.recruit.bd@gmail.com
+     Tests: job offer with no fee — could be real; the system should not be over-confident
+S24  আপনার বিদ্যুৎ বিল ১,২৫০ টাকা বকেয়া। সংযোগ বিচ্ছিন্ন এড়াতে ২০ নভেম্বরের মধ্যে পরিশোধ করুন।
+     Tests: urgency + money + threat, but no link, phone or secret request (utility notices look like this)
+
+=====================================================================================
+SOURCES for the [REAL] rumour items
+=====================================================================================
+- Prothom Alo, নির্বাচন ঘিরে লকডাউন ঘোষণার খবরটি ভুয়া (R01, R05, R06, R07, R13, R14):
+  https://www.prothomalo.com/bangladesh/www1kzxip2
+- Prothom Alo, এইচএসসি পরীক্ষা ফলাফল ও পাসের হার নিয়ে ছড়ানো তথ্যটি সত্য নয় (R02):
+  https://www.prothomalo.com/bangladesh/ua6p8p1k1g
+- Prothom Alo, ইটের আঘাতে স্কুলছাত্রের আহত হওয়ার ঘটনাকে গুলিবিদ্ধ বলে ফেসবুকে প্রচার (R03):
+  https://www.prothomalo.com/bangladesh/v91z89a5oi
+- Prothom Alo fact-check topic page (R04 context): https://www.prothomalo.com/topic/ফ্যাক্ট-চেক
+- Organiser fact check, Japan–Bangladesh worker deal (R08):
+  https://organiser.org/2026/10/28/421770/world/fact-check-japan-has-not-guaranteed-one-lakh-bangladeshi-workers-annually-under-new-deal-claim-is-misleading/
+- Al Jazeera, Bangladesh forms wage board amid garment worker protests (R09–R11):
+  https://www.aljazeera.com/news/2026/11/1/bangladesh-forms-wage-board-amid-garment-worker-protests
+- Al Jazeera Bangladesh coverage (R12): https://www.aljazeera.com/where/bangladesh/

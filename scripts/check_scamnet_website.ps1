@@ -68,10 +68,23 @@ if (-not $health) {
     Write-Host "Scam Alert did not start within 10 minutes. Read the 'Scam Alert' window for the error." -ForegroundColor Red
     Read-Host "Press Enter to exit"; exit 1
 }
+if ($health.queue.async) {
+    # Redis is running (start_infra.bat), so scans go to a Celery worker and the
+    # worker holds the model. Without it, scans would wait in PENDING forever.
+    Write-Host "Redis is running: starting a Scam worker, which loads ScamNet-BN (1-5 minutes)..."
+    Start-Process cmd -ArgumentList "/k", "title Scam worker + ScamNet-BN && cd /d `"$Root\services\scam-service`" && py -m celery -A src.workers.tasks.celery_app worker --pool=solo --queues=scam --loglevel=info"
+    $deadline = (Get-Date).AddMinutes(10)
+    while ((Get-Date) -lt $deadline) {
+        Start-Sleep -Seconds 3; Write-Host -NoNewline "."
+        try { $health = Invoke-RestMethod "http://127.0.0.1:8003/health" -TimeoutSec 5 } catch { continue }
+        if ($health.model.available) { break }
+    }
+    Write-Host ""
+}
 if (-not $health.model.available) {
     Write-Host "Scam Alert is running WITHOUT the model:" -ForegroundColor Red
     Write-Host "  $($health.model.last_error)" -ForegroundColor Red
-    Write-Host "Scans will still work (rules + URL analysis, marked PARTIAL). Free more memory and run again." -ForegroundColor Yellow
+    Write-Host "Scans will run, but they end as 'Unable to analyze'. Free more memory and run again." -ForegroundColor Yellow
 } else {
     $w = $health.model.worker_status
     Write-Host ("ScamNet-BN {0} loaded in {1:N1}s (warm-up {2} ms)" -f $health.model.version, ($w.load_ms / 1000), $w.warmup_ms) -ForegroundColor Green
@@ -93,7 +106,7 @@ Start-Process "http://localhost:5173/login"
 
 Write-Host ""
 Write-Host "Website: http://localhost:5173  (opened in your browser)" -ForegroundColor Green
-Write-Host "Log in : analyst@factlens.gov.bd  /  Password@123"
+Write-Host "Log in : use your own account, or create one with Register"
 Write-Host "Then   : Scam Alert in the sidebar -> paste a message -> Analyze"
 Write-Host ""
 Write-Host "Try these:"
