@@ -9,16 +9,17 @@ layer, Bengali-first with English support.
 
 | Module | Model (trained by the team) | Non-ML signals |
 |---|---|---|
-| **Rumor / Claim Scanner** | BanglaVerify v2 — `csebuetnlp/banglabert` + [CLS, mean] pooling (PyTorch), Fake / Real; short-text and headline + article modes | Evidence retrieval, polarity-aware claim-evidence matching, source reliability, time-window filtering; verdict: BanglaVerify decides alone at ≥ 80 % confidence (≥ 90 % for claims with আজকে / গতকাল / এই মাসে …); below that the web evidence decides |
-| **Scam Alert** | ScamNet-BN — XLM-RoBERTa-large + character CNN + structural features (PyTorch), normal / promo / smish → High / Medium / Low | URL structure and reputation analysis (shown as information; the risk level is the model's alone) |
-| **Image Check** | ImageAuth — `google/vit-base-patch16-224`, Authentic / AI-generated | EXIF and C2PA metadata, noise, compression and frequency-domain analysis |
+| **Rumor / Claim Scanner** | BanglaVerify v2 — `csebuetnlp/banglabert` + [CLS, mean] pooling (PyTorch), Fake / Real; short-text and headline + article modes | Evidence retrieval, polarity-aware claim-evidence matching, source reliability, time-window filtering; verdict: clear web evidence decides; without it BanglaVerify decides at ≥ 80 % confidence (≥ 90 % for claims with আজকে / গতকাল / এই মাসে …) |
+| **Scam Alert** | ScamNet-BN — XLM-RoBERTa-large + character CNN + structural features (PyTorch), normal / promo / smish → High / Medium / Low | URL structure and reputation analysis (information only; the risk level is the model's alone). If ScamNet-BN gives no answer the scan ends **FAILED** or **TIMEOUT** with "Unable to analyze"; nothing guesses in its place |
+| **Image Check** | ImageAuth — DINOv3 ViT-L + LoRA (PyTorch) → Likely AI-generated / Can't tell / No signs of AI generation found; the band decides alone | EXIF and C2PA metadata, noise, compression and frequency-domain analysis, shown as separate evidence |
 
 > **Model status.** BanglaVerify and ScamNet-BN are integrated. Their weights live outside git in
 > `models/banglaverify/` (~1 GB RAM on CPU) and `models/scamnet/` (~2.3 GB RAM per ensemble member);
-> see `.env.example` for `BANGLAVERIFY_*` and `SCAMNET_*`. ImageAuth is not registered yet
-> (`models/registry.json`).
-> A module without its model runs on its non-ML signals and marks the scan **PARTIAL**, saying
-> which model was missing. This is the designed degraded mode.
+> see `.env.example` for `BANGLAVERIFY_*` and `SCAMNET_*`. ImageAuth is in `models/imageauth/` (~2.4 GB RAM,
+> about 8 s per image on CPU); its gated backbone is downloaded once with `services/image-service/scripts/download_backbone.py` (`IMAGEAUTH_*`).
+> All three are recorded in `models/registry.json`.
+> Without its model, Scam Alert says "Unable to analyze" and the other two modules finish as **PARTIAL**,
+> saying which model was missing. Nothing imitates a missing model.
 >
 > To check a model inside the running website: `check_banglaverify_website.bat` (Rumor Scanner)
 > and `check_scamnet_website.bat` (Scam Alert; close VS Code first, it needs ~4 GB while loading).
@@ -61,10 +62,8 @@ library that holds the provider interfaces, model registry, scan lifecycle and s
 FactLens/
 ├── services/
 │   ├── shared/factlens_common/     # shared by every service
-│   │   ├── providers/              #   BaseModelProvider: load / predict / version / is_available
+│   │   ├── providers/              #   Prediction (what a model returns), registry, OCR
 │   │   │   ├── registry.py         #   reads models/registry.json at start
-│   │   │   ├── onnx_session.py     #   ONNX Runtime, CPU
-│   │   │   ├── image_model.py      #   ImageAuth (loaded on demand, idle release)
 │   │   │   └── ocr_provider.py     #   EasyOCR bn+en, Tesseract fallback
 │   │   ├── api/ocr_router.py       #   shared OCR input endpoint (review step mandatory)
 │   │   ├── schema.py               #   users, scans, scan_results, evidence, scam_indicators,
@@ -78,7 +77,7 @@ FactLens/
 │   ├── scam-service/       :8003   # Scam Alert + worker   (providers/ = ScamNet-BN)
 │   └── image-service/      :8004   # Image Check + worker  (hourly retention sweep)
 ├── models/registry.json            # model manifest — the only thing to edit when a model lands
-├── training/                       # data prep, fine-tuning, evaluation, ONNX export (not deployed)
+├── training/                       # the notebooks that trained the models (not deployed)
 ├── src/                            # React + Vite + TypeScript frontend
 ├── docker-compose.yml              # postgres, redis, 4 APIs, 3 workers, nginx gateway
 └── nginx.conf                      # gateway + static frontend
@@ -93,7 +92,7 @@ FactLens/
 | Async processing | Celery, Redis as broker and result backend |
 | Database | PostgreSQL (SQLite fallback for local development only) |
 | Cache | Redis — input-hash verdict cache and rate limiting |
-| Model serving | PyTorch on CPU (BanglaVerify, ScamNet-BN); ONNX Runtime for ImageAuth |
+| Model serving | PyTorch on CPU (BanglaVerify, ScamNet-BN, ImageAuth) |
 | Model training | PyTorch, Hugging Face Transformers (Kaggle / Colab, never on the server) |
 | OCR | EasyOCR (bn + en), Tesseract fallback |
 | Image processing | Pillow, NumPy, OpenCV |
@@ -103,7 +102,23 @@ FactLens/
 
 ## Running it
 
-### Docker (full stack)
+### Tests
+
+```bat
+run_tests.bat                REM unit + integration
+run_tests.bat system         REM the real models, one at a time (close other apps for ScamNet)
+```
+
+| Suite | Where | What is real |
+|---|---|---|
+| Unit | `services/*/tests/unit`, `src/__tests__` (10 per component) | one component; networks replaced |
+| Integration | `tests/integration` (15) | the four services, database and login together; only the neural networks and the internet are replaced |
+| System | `tests/system` | everything, including BanglaVerify, ScamNet-BN, ImageAuth and a browser |
+
+System tests start their own services on throwaway data, and skip a model that is missing or that the
+machine cannot load safely. `FACTLENS_RUNNING=1` points them at the running stack instead.
+
+## Docker (full stack)
 
 Needs Docker Desktop (Compose 2.24 or newer) with **at least 8 GB of memory** assigned to it.
 The rumour worker holds BanglaVerify (~1 GB per process) and the scam worker ScamNet-BN (~2.3 GB).
@@ -152,26 +167,16 @@ falls back to Tesseract and reports which engine actually read the image.
 
 ---
 
-## Adding a trained model
+## Replacing a trained model
 
-```bash
-cd training
-python evaluate.py      --model artifacts/banglaverify --test … --external … --output artifacts/banglaverify/evaluation.json
-python export_onnx.py   --model artifacts/banglaverify --output ../models/banglaverify
-python register_model.py --name BanglaVerify --version 1.0.0 \
-       --artifact banglaverify/model.onnx --tokenizer banglaverify \
-       --evaluation artifacts/banglaverify/evaluation.json
-```
-
-`register_model.py` refuses a model whose external-set Macro F1 falls more than
-the declared margin (`acceptance_policy` in `models/registry.json`, currently 0.10)
-below its in-distribution score. Then restart the workers.
-
-BanglaVerify and ScamNet-BN are served as the PyTorch checkpoints their notebooks
-saved, not as ONNX. To replace one, copy the new folder (config JSON, `.pt` weights,
-tokenizer) over `models/banglaverify/` or `models/scamnet/` and restart; thresholds and
-temperatures are read from the config, never hard-coded. Re-check on an external set
-with `py services/rumour-service/scripts/evaluate_external.py --csv <file> --register`
+The training notebooks are in [training/](training/). The models are served as the
+PyTorch checkpoints those notebooks save. To replace one, copy the new folder (config
+JSON, `.pt` weights, tokenizer) over `models/banglaverify/`, `models/scamnet/` or
+`models/imageauth/` and restart; thresholds and temperatures are read from the config,
+never hard-coded. A model should not score more than the declared margin
+(`acceptance_policy` in `models/registry.json`, currently 0.10 macro F1) worse on an
+external set than on its own test set. Check with
+`py services/rumour-service/scripts/evaluate_external.py --csv <file> --register`
 or `evaluate_scamnet.bat`.
 
 ---
@@ -179,4 +184,4 @@ or `evaluate_scamnet.bat`.
 ## Acknowledgements
 
 Developed at Khulna University of Engineering & Technology (KUET).
-Base architectures: `csebuetnlp/banglabert`, `microsoft/mdeberta-v3-base`, `google/vit-base-patch16-224`.
+Base architectures: `csebuetnlp/banglabert`, `FacebookAI/xlm-roberta-large`, DINOv3 ViT-L/16.
