@@ -43,7 +43,7 @@ scamnet_check_report.txt
 banglaverify_check_report.txt
 
 # Evaluation datasets (licences vary; kept out of git)
-data/
+/data/
 
 # ScamNet evaluation outputs
 evaluation/
@@ -63,3 +63,6 @@ celerybeat-schedule*
 # --- OCR language data and Office lock files ---------------------------------
 *.traineddata
 ~$*
+
+# --- Local Redis / PostgreSQL binaries and data (start_infra.bat) ------------
+.runtime/

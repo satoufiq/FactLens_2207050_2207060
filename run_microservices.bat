@@ -21,8 +21,18 @@ REM BanglaVerify v2 (Rumor Scanner): BanglaBERT, ~1 GB RAM, CPU.
 set "BANGLAVERIFY_MODEL_DIR=%ROOT%models\banglaverify"
 set "BANGLAVERIFY_DEVICE=cpu"
 set "BANGLAVERIFY_TIMEOUT_SECONDS=10"
+REM ImageAuth (Image Check): DINOv3 ViT-L + LoRA, ~2.4 GB RAM, CPU, about 8 s per image.
+set "IMAGEAUTH_MODEL_DIR=%ROOT%models\imageauth"
+set "IMAGEAUTH_BACKBONE_DIR=%ROOT%models\imageauth\backbone"
+set "IMAGEAUTH_DEVICE=cpu"
+set "IMAGEAUTH_CROPS=1"
+set "IMAGEAUTH_TIMEOUT_SECONDS=30"
 set "HF_HUB_OFFLINE=1"
 set "TRANSFORMERS_OFFLINE=1"
+
+REM PostgreSQL + Redis from .runtime\ (start_infra.bat). Without them the
+REM services still start, on SQLite and inline scans.
+if exist "%ROOT%start_infra.bat" call "%ROOT%start_infra.bat"
 
 echo ===================================================================
 echo  Identity ^& Profile   http://127.0.0.1:8001/docs
@@ -46,7 +56,9 @@ if errorlevel 1 (
     echo Redis detected: starting Celery workers ^(--pool=solo is required on Windows^).
     start "Rumor worker" cmd /k "cd /d %ROOT%services\rumour-service && py -m celery -A src.workers.tasks.celery_app worker --pool=solo --queues=rumor --loglevel=info"
     start "Scam worker" cmd /k "cd /d %ROOT%services\scam-service && py -m celery -A src.workers.tasks.celery_app worker --pool=solo --queues=scam --loglevel=info"
-    start "Image worker" cmd /k "cd /d %ROOT%services\image-service && py -m celery -A src.workers.tasks.celery_app worker --pool=solo --queues=image --loglevel=info -B"
+    start "Image worker" cmd /k "cd /d %ROOT%services\image-service && py -m celery -A src.workers.tasks.celery_app worker --pool=solo --queues=image --loglevel=info"
+    REM celery's -B flag is rejected on Windows; the hourly upload-retention sweep runs in its own beat process.
+    start "Image beat" /min cmd /k "cd /d %ROOT%services\image-service && py -m celery -A src.workers.tasks.celery_app beat --loglevel=info"
 )
 
 echo.
